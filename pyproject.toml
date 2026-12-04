@@ -17,7 +17,7 @@ dependencies = [
     "pymupdf<1.25.3",
     "tqdm",
     "tenacity",
-    "numpy",
+    "numpy<2.3", # BabelDOC 0.2 uses binary np.fromstring removed in NumPy 2.3
     "ollama",
     "xinference-client",
     "deepl",
@@ -36,6 +36,8 @@ dependencies = [
     "peewee>=3.17.8",
     "fontTools",
     "babeldoc>=0.1.22, <0.3.0",
+    # BabelDOC 0.2.x still imports BitStream, which bitstring 5 removed.
+    "bitstring>=4.3,<5",
     "rich",
 ]
 
@@ -82,6 +84,7 @@ build-backend = "hatchling.build"
 
 [project.scripts]
 pdf2zh = "pdf2zh.pdf2zh:main"
+pdf2zh-terms = "pdf2zh.term_library:main"
 pdf2zh-setup-precise = "pdf2zh.kernel.precise:setup_precise_cli"
 
 [tool.flake8]
