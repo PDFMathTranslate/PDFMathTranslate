@@ -1,0 +1,21 @@
+{
+  "source_language": "en",
+  "target_language": "zh-Hans",
+  "entries": [
+    {
+      "source": "molecular docking",
+      "target": "分子对接计算",
+      "domain": "biomedical",
+      "status": "approved",
+      "origin": "user"
+    },
+    {
+      "source": "DSNF",
+      "target": "DNA/SG-I纳米花",
+      "domain": "chemistry",
+      "status": "approved",
+      "case_sensitive": true,
+      "origin": "user"
+    }
+  ]
+}

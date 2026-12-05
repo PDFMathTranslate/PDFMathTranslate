@@ -1,0 +1,697 @@
+diff --git a/backend/scripts/services/rendering/layout/payload/block_seed.py b/backend/scripts/services/rendering/layout/payload/block_seed.py
+index a8650b4..85cfad0 100644
+--- a/backend/scripts/services/rendering/layout/payload/block_seed.py
++++ b/backend/scripts/services/rendering/layout/payload/block_seed.py
+@@ -199,0 +200,6 @@ def build_block_payloads(
++        # The vertical flow planner may have already decided that this block
++        # belongs higher up its column; honour that decision and let the freed
++        # space below become extra fitting headroom.
++        flow_top_pt = item.get("_flow_top_pt")
++        if flow_top_pt is not None and len(item_inner_bbox) == 4:
++            item_inner_bbox = [item_inner_bbox[0], float(flow_top_pt), item_inner_bbox[2], item_inner_bbox[3]]
+diff --git a/backend/scripts/services/rendering/layout/render_typography.py b/backend/scripts/services/rendering/layout/render_typography.py
+new file mode 100644
+index 0000000..04587e0
+--- /dev/null
++++ b/backend/scripts/services/rendering/layout/render_typography.py
+@@ -0,0 +1,33 @@
++"""Publish the typography a render bridge will actually draw with.
++
++The vertical flow planner measures how tall a paragraph is before it moves the
++paragraph up its column. That number is only useful if it describes the block
++as it will really be drawn, and a local render bridge may enforce its own
++readability floors or heading preferences at draw time. This module lets such a
++bridge declare that final typography once, so the measurement and the render
++cannot disagree.
++"""
++from __future__ import annotations
++
++_typography_adapter = None
++
++
++def set_typography_adapter(adapter) -> None:
++    """Install ``adapter(item, font_size_pt, leading_em) -> (font, leading)``."""
++    global _typography_adapter
++    _typography_adapter = adapter
++
++
++def resolve_render_typography(
++    item: dict,
++    font_size_pt: float,
++    leading_em: float,
++) -> tuple[float, float]:
++    """Return the font size and leading the block will be drawn with."""
++    if _typography_adapter is None:
++        return font_size_pt, leading_em
++    resolved = _typography_adapter(item, font_size_pt, leading_em)
++    if not resolved:
++        return font_size_pt, leading_em
++    resolved_font, resolved_leading = resolved
++    return float(resolved_font), float(resolved_leading)
+diff --git a/backend/scripts/services/rendering/layout/vertical_flow.py b/backend/scripts/services/rendering/layout/vertical_flow.py
+new file mode 100644
+index 0000000..bbb2770
+--- /dev/null
++++ b/backend/scripts/services/rendering/layout/vertical_flow.py
+@@ -0,0 +1,192 @@
++"""Column-aware vertical flow for translated overlay text.
++
++Machine translation into Chinese produces noticeably less line volume than the
++English source. Because every translated paragraph is pinned to the source
++rectangle it came from, the unused part of each rectangle stays blank and the
++page ends up with holes in the middle of a column: text, white gap, text.
++
++This module re-flows those blocks the way a typesetter would - as one
++continuous column - while keeping three hard guarantees:
++
++* a block never moves below its source position, so pagination and the
++  bilingual side-by-side reading order are preserved;
++* a block never lands where the source page still has ink (an obstacle), so a
++  moved paragraph cannot sit on top of a figure, a rule, or prose that was
++  intentionally preserved in the source language;
++* a block never collides with the block above it.
++
++Leftover space is redistributed into the paragraph gaps, capped, and whatever
++cannot be absorbed that way simply stays at the bottom of the column.
++"""
++from __future__ import annotations
++
++from services.rendering.layout.payload.capacity import estimated_render_height_pt
++
++
++FLOW_MIN_ROW_GAP_PT = 1.5
++FLOW_MAX_SOURCE_GAP_PT = 18.0
++FLOW_GAP_GROWTH_MAX_PT = 6.0
++FLOW_MIN_MOVE_PT = 1.0
++FLOW_COLUMN_OVERLAP_RATIO = 0.5
++FLOW_COLUMN_MAX_SOURCE_GAP_PT = 48.0
++FLOW_OBSTACLE_MIN_AREA_PT2 = 4.0
++FLOW_OBSTACLE_PAD_PT = 1.0
++FLOW_NEIGHBOUR_TOLERANCE_PT = 2.0
++# The measured height describes the block at the typography the planner saw.
++# The page pipeline can still nudge font size or leading up slightly once the
++# block sits in its flowed box, so every block reserves a little headroom in
++# the flow cursor. Without it a paragraph can grow into the one below it.
++FLOW_HEIGHT_SAFETY = 1.02
++FLOW_HEIGHT_PAD_PT = 1.0
++
++
++def _overlap_ratio(left_a: float, right_a: float, left_b: float, right_b: float) -> float:
++    overlap = min(right_a, right_b) - max(left_a, left_b)
++    narrowest = min(right_a - left_a, right_b - left_b)
++    if narrowest <= 0:
++        return 0.0
++    return max(0.0, overlap) / narrowest
++
++
++def _rect_area(rect: tuple[float, float, float, float]) -> float:
++    return max(0.0, rect[2] - rect[0]) * max(0.0, rect[3] - rect[1])
++
++
++def _intersection(a, b) -> tuple[float, float, float, float]:
++    return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
++
++
++def payload_height_pt(payload: dict) -> float:
++    return estimated_render_height_pt(
++        payload["inner_bbox"],
++        payload["translated_text"],
++        payload["formula_map"],
++        payload["font_size_pt"],
++        payload["leading_em"],
++    )
++
++
++def group_flow_columns(payloads: list[dict]) -> list[list[dict]]:
++    """Split page payloads into reading-order columns.
++
++    A payload joins the previous payload column when the two share horizontal
++    space and follow each other vertically. Anything else starts a new column,
++    which keeps sidebars, captions and a second text column out of the flow.
++    """
++    ordered = sorted(payloads, key=lambda payload: (payload["inner_bbox"][1], payload["inner_bbox"][0]))
++    columns: list[list[dict]] = []
++    for payload in ordered:
++        left, top, right, _bottom = payload["inner_bbox"]
++        placed = False
++        for column in columns:
++            last = column[-1]
++            last_left, _last_top, last_right, _last_bottom = last["inner_bbox"]
++            if _overlap_ratio(left, right, last_left, last_right) < FLOW_COLUMN_OVERLAP_RATIO:
++                continue
++            source_gap = top - last["cover_bbox"][3]
++            if source_gap < -FLOW_NEIGHBOUR_TOLERANCE_PT or source_gap > FLOW_COLUMN_MAX_SOURCE_GAP_PT:
++                continue
++            column.append(payload)
++            placed = True
++            break
++        if not placed:
++            columns.append([payload])
++    return columns
++
++
++def _obstacle_safe_top(
++    payload: dict,
++    desired_top: float,
++    height_pt: float,
++    source_top: float,
++    obstacles: list[tuple[float, float, float, float]],
++) -> float:
++    """Push the desired top down until the block rectangle clears every obstacle."""
++    if not obstacles:
++        return desired_top
++    left, _top, right, _bottom = payload["inner_bbox"]
++    top = desired_top
++    for _ in range(len(obstacles) + 1):
++        if top >= source_top:
++            return source_top
++        rect = (left, top, right, top + max(height_pt, 1.0))
++        hits = [
++            obstacle
++            for obstacle in obstacles
++            if obstacle[0] < right
++            and obstacle[2] > left
++            and obstacle[3] > top
++            and obstacle[1] < rect[3]
++            and _rect_area(_intersection(obstacle, rect)) > FLOW_OBSTACLE_MIN_AREA_PT2
++        ]
++        if not hits:
++            return top
++        pushed = max(obstacle[3] for obstacle in hits) + FLOW_OBSTACLE_PAD_PT
++        if pushed <= top:
++            return source_top
++        top = pushed
++    return source_top
++
++
++def flow_cursor_height_pt(height_pt: float) -> float:
++    """Height a block reserves in the column cursor, including headroom."""
++    return max(1.0, height_pt) * FLOW_HEIGHT_SAFETY + FLOW_HEIGHT_PAD_PT
++
++
++def plan_column_flow(
++    column: list[dict],
++    *,
++    heights: dict[int, float],
++    obstacles: list[tuple[float, float, float, float]] | None = None,
++) -> dict[int, float]:
++    """Return payload index -> new inner top for one column."""
++    if len(column) < 2:
++        return {}
++
++    source_tops = [payload["inner_bbox"][1] for payload in column]
++    cover_tops = [payload["cover_bbox"][1] for payload in column]
++    cover_bottoms = [payload["cover_bbox"][3] for payload in column]
++    block_heights = [max(1.0, heights.get(payload["index"], 0.0)) for payload in column]
++
++    gaps = [
++        min(FLOW_MAX_SOURCE_GAP_PT, max(FLOW_MIN_ROW_GAP_PT, source_tops[index + 1] - cover_bottoms[index]))
++        for index in range(len(column) - 1)
++    ]
++    span_top = min(source_tops[0], cover_tops[0])
++    span_bottom = max(cover_bottoms)
++    slack = (span_bottom - span_top) - (sum(block_heights) + sum(gaps))
++    gap_growth = min(FLOW_GAP_GROWTH_MAX_PT, slack / len(gaps)) if slack > 0 and gaps else 0.0
++
++    positions = [source_tops[0]]
++    plan: dict[int, float] = {}
++    for index in range(1, len(column)):
++        payload = column[index]
++        desired = positions[index - 1] + flow_cursor_height_pt(block_heights[index - 1]) + gaps[index - 1] + gap_growth
++        desired = max(desired, positions[index - 1] + FLOW_MIN_ROW_GAP_PT)
++        if obstacles:
++            desired = _obstacle_safe_top(payload, desired, block_heights[index], source_tops[index], obstacles)
++        desired = min(desired, source_tops[index])
++        positions.append(desired)
++        if source_tops[index] - desired >= FLOW_MIN_MOVE_PT:
++            plan[payload["index"]] = round(desired, 2)
++    return plan
++
++
++def plan_vertical_flow(
++    payloads: list[dict],
++    *,
++    heights: dict[int, float] | None = None,
++    obstacles: list[tuple[float, float, float, float]] | None = None,
++) -> dict[int, float]:
++    """Return payload index -> new inner top for a whole page."""
++    if len(payloads) < 2:
++        return {}
++    heights = heights or {}
++    resolved = {
++        payload["index"]: heights.get(payload["index"]) or payload_height_pt(payload)
++        for payload in payloads
++    }
++    plan: dict[int, float] = {}
++    for column in group_flow_columns(payloads):
++        plan.update(plan_column_flow(column, heights=resolved, obstacles=obstacles))
++    return plan
+diff --git a/backend/scripts/services/rendering/typst/measure_blocks.py b/backend/scripts/services/rendering/typst/measure_blocks.py
+new file mode 100644
+index 0000000..eca9512
+--- /dev/null
++++ b/backend/scripts/services/rendering/typst/measure_blocks.py
+@@ -0,0 +1,114 @@
++"""Measure how tall each translated paragraph really is.
++
++The vertical flow planner has to know the natural height of a block before
++Typst lays the page out. The Python estimator used elsewhere in the pipeline is
++a density heuristic: measured against real renders its error reaches a third of
++a line for dense CJK paragraphs, which is far too coarse to decide whether a
++block can safely move up.
++
++Instead of guessing, this module asks Typst. It builds a throwaway document
++that contains one measurement per block, reusing the exact same markdown body
++expression the renderer emits, and reads the heights back with typst query.
++"""
++from __future__ import annotations
++
++import json
++import re
++import subprocess
++import time
++from pathlib import Path
++
++from foundation.config import fonts
++from services.rendering.typst import source_builder
++from services.rendering.typst.compiler import _resolved_font_paths
++from services.rendering.typst.shared import CMARKER_VERSION
++from services.rendering.typst.shared import MITEX_VERSION
++from services.rendering.typst.shared import TYPST_BIN
++from services.rendering.typst.shared import escape_typst_string
++
++
++MEASURE_LABEL = "<pdfm_block_height>"
++MEASURE_TIMEOUT_SECONDS = 240
++_LENGTH_RE = re.compile(r"^(-?[0-9]+(?:\.[0-9]+)?)pt$")
++
++
++def build_measurement_source(entries: list[dict], *, font_family: str) -> str:
++    """Typst source that reports the natural height of every entry."""
++    lines = [
++        f'#set text(font: "{font_family}", size: {fonts.DEFAULT_FONT_SIZE}pt)',
++        f'#import "@preview/cmarker:{CMARKER_VERSION}"',
++        f'#import "@preview/mitex:{MITEX_VERSION}": mitex',
++        '#show math.equation.where(block: false): set math.frac(style: "horizontal")',
++    ]
++    lines.extend(source_builder._fit_markdown_typst_helpers())
++    for index, entry in enumerate(entries):
++        name = f"pdfm_measure_{index}"
++        body = source_builder.adapt_generated_source(
++            source_builder.markdown_body_expression(
++                name,
++                font_size_pt=entry["font_size_pt"],
++                leading_em=entry["leading_em"],
++                font_weight=entry.get("font_weight", "regular"),
++                width_expression=f'{entry["width_pt"]}pt',
++            )
++        )
++        lines.append(f'#let {name} = "{escape_typst_string(entry["markdown"])}"')
++        lines.append(
++            f'#context [#metadata((id: "{entry["key"]}", h: measure({body}).height)) {MEASURE_LABEL}]'
++        )
++    return "\n".join(lines) + "\n"
++
++
++def _parse_length(value) -> float:
++    if isinstance(value, (int, float)):
++        return float(value)
++    match = _LENGTH_RE.match(str(value).strip())
++    if not match:
++        raise ValueError(f"unexpected typst length: {value!r}")
++    return float(match.group(1))
++
++
++def measure_natural_heights(
++    entries: list[dict],
++    *,
++    work_dir: Path,
++    font_family: str,
++    font_paths: list[Path] | None = None,
++) -> dict[str, float]:
++    """Return key -> natural height in points, measured by Typst.
++
++    Raises RuntimeError when the measurement pass cannot be trusted; callers
++    are expected to fall back to the estimator rather than move blocks on bad
++    numbers.
++    """
++    if not entries:
++        return {}
++    work_dir = Path(work_dir)
++    work_dir.mkdir(parents=True, exist_ok=True)
++    typ_path = work_dir / "block-measure.typ"
++    typ_path.write_text(build_measurement_source(entries, font_family=font_family), encoding="utf-8")
++    command = [TYPST_BIN, "query", "--root", str(Path("/").resolve())]
++    for font_path in _resolved_font_paths(font_paths):
++        command.extend(["--font-path", str(font_path)])
++    command.extend([str(typ_path), MEASURE_LABEL, "--field", "value"])
++    started = time.perf_counter()
++    try:
++        result = subprocess.run(
++            command, capture_output=True, text=True, timeout=MEASURE_TIMEOUT_SECONDS, check=False
++        )
++    except (OSError, subprocess.TimeoutExpired) as exc:
++        raise RuntimeError(f"block height measurement failed to run: {exc}") from exc
++    if result.returncode:
++        raise RuntimeError(f"block height measurement failed: {result.stderr.strip()[-800:]}")
++    try:
++        records = json.loads(result.stdout or "[]")
++    except ValueError as exc:
++        raise RuntimeError(f"block height measurement returned invalid json: {exc}") from exc
++    heights: dict[str, float] = {}
++    for record in records:
++        if not isinstance(record, dict) or "id" not in record or "h" not in record:
++            continue
++        heights[str(record["id"])] = round(_parse_length(record["h"]), 3)
++    if not heights:
++        raise RuntimeError("block height measurement produced no records")
++    return heights
+diff --git a/backend/scripts/services/rendering/typst/overlay_flow.py b/backend/scripts/services/rendering/typst/overlay_flow.py
+new file mode 100644
+index 0000000..010def4
+--- /dev/null
++++ b/backend/scripts/services/rendering/typst/overlay_flow.py
+@@ -0,0 +1,222 @@
++"""Wire the column-aware vertical flow planner into the overlay pipeline.
++
++``overlay_translated_pages_on_doc`` calls :func:`plan_overlay_vertical_flow`
++before compiling, so every overlay compiler (book overlay, sanitized overlay
++and the per-page fallback) sees the same flowed positions.
++"""
++from __future__ import annotations
++
++import json
++import os
++from pathlib import Path
++
++import fitz
++
++from services.rendering.layout.payload import emit as emit_payloads
++from services.rendering.layout.payload.block_seed import build_block_payloads
++from services.rendering.layout.payload.body_pipeline import apply_body_payload_pipeline
++from services.rendering.layout.payload.collision import mark_adjacent_collision_risk
++from services.rendering.layout.render_typography import resolve_render_typography
++from services.rendering.layout.vertical_flow import plan_vertical_flow
++from services.rendering.layout.vertical_flow import payload_height_pt
++from services.rendering.typst.measure_blocks import measure_natural_heights
++
++
++FLOW_TOP_FIELD = "_flow_top_pt"
++
++
++def _payload_markdown(payload: dict) -> str:
++    return emit_payloads.build_item_render_markdown(
++        payload["item"], payload["translated_text"], payload["formula_map"]
++    )
++COVER_CONTAINMENT_RATIO = 0.9
++MIN_OBSTACLE_AREA_PT2 = 6.0
++
++
++def _rect_area(rect) -> float:
++    return max(0.0, rect[2] - rect[0]) * max(0.0, rect[3] - rect[1])
++
++
++def _contained(box, covers) -> bool:
++    area = _rect_area(box)
++    if area <= 0:
++        return True
++    for cover in covers:
++        overlap = (
++            max(box[0], cover[0]),
++            max(box[1], cover[1]),
++            min(box[2], cover[2]),
++            min(box[3], cover[3]),
++        )
++        if _rect_area(overlap) >= area * COVER_CONTAINMENT_RATIO:
++            return True
++    return False
++
++
++def source_page_obstacles(page: fitz.Page, covers: list[list[float]]) -> list[tuple[float, float, float, float]]:
++    """Source ink that a moved block is not allowed to cover.
++
++    Anything already inside a white cover rectangle is fair game, because the
++    page overlay erases it before the translated text is drawn. Everything
++    else - preserved prose, figures, table rules - must stay visible.
++    """
++    obstacles: list[tuple[float, float, float, float]] = []
++
++    def add(box) -> None:
++        rect = (float(box[0]), float(box[1]), float(box[2]), float(box[3]))
++        if _rect_area(rect) < MIN_OBSTACLE_AREA_PT2:
++            return
++        if _contained(rect, covers):
++            return
++        obstacles.append(rect)
++
++    try:
++        raw = page.get_text("dict")
++    except (RuntimeError, ValueError):
++        raw = {"blocks": []}
++    for block in raw.get("blocks", []):
++        if block.get("type") != 0:
++            continue
++        for line in block.get("lines", []):
++            add(line.get("bbox", (0, 0, 0, 0)))
++    try:
++        for info in page.get_image_info():
++            add(info.get("bbox", (0, 0, 0, 0)))
++    except (RuntimeError, ValueError):
++        pass
++    try:
++        for rect in page.cluster_drawings():
++            add((rect.x0, rect.y0, rect.x1, rect.y1))
++    except (RuntimeError, ValueError, AttributeError):
++        pass
++    return obstacles
++
++
++def plan_overlay_vertical_flow(
++    doc: fitz.Document,
++    page_indices: list[int],
++    translated_pages: dict[int, list[dict]],
++    *,
++    work_dir: Path,
++    font_family: str,
++    font_paths: list[Path] | None = None,
++    measure: bool = True,
++) -> dict[str, object]:
++    """Annotate items with the flowed top of their block.
++
++    Returns diagnostics describing how many blocks moved and how the heights
++    were obtained, so the render log can show whether the flow actually ran.
++    """
++    diagnostics: dict[str, object] = {
++        "pages": 0, "blocks": 0, "moved": 0, "measured_blocks": 0,
++        "measurement_failures": [], "max_move_pt": 0.0,
++    }
++    for page_idx in page_indices:
++        items = translated_pages.get(page_idx)
++        if not items or page_idx >= len(doc):
++            continue
++        page = doc[page_idx]
++        # Planning always starts from the untouched source geometry, so a page
++        # rendered more than once (mono pass, dual pass, sanitized retry)
++        # converges on the same layout instead of drifting.
++        for item in items:
++            item.pop(FLOW_TOP_FIELD, None)
++        payloads, page_text_width_med = build_block_payloads(
++            items, page_width=page.rect.width, page_height=page.rect.height
++        )
++        # Measure the typography the renderer will actually use, not the raw
++        # per-block estimate: build_render_blocks runs the page body pipeline
++        # and the collision pass before emitting, and both move font size and
++        # leading. Planning against pre-pipeline metrics under-measures blocks
++        # and is what let a flowed paragraph grow into the next one.
++        ordered = sorted(payloads, key=lambda payload: (payload["inner_bbox"][1], payload["inner_bbox"][0]))
++        apply_body_payload_pipeline(ordered, page_text_width_med=page_text_width_med)
++        mark_adjacent_collision_risk(ordered)
++        if len(payloads) < 2:
++            continue
++        diagnostics["pages"] = int(diagnostics["pages"]) + 1
++        diagnostics["blocks"] = int(diagnostics["blocks"]) + len(payloads)
++        covers = [payload["cover_bbox"] for payload in payloads if len(payload["cover_bbox"]) == 4]
++        obstacles = source_page_obstacles(page, covers)
++
++        # Measure the block as it will be drawn, not as the payload seeded it:
++        # a bridge may raise body text to a readability floor at draw time, and
++        # a bigger font is a taller block.
++        for payload in payloads:
++            resolved_font, resolved_leading = resolve_render_typography(
++                payload["item"], payload["font_size_pt"], payload["leading_em"]
++            )
++            payload["render_font_size_pt"] = resolved_font
++            payload["render_leading_em"] = resolved_leading
++
++        heights: dict[int, float] = {}
++        if measure:
++            entries = [
++                {
++                    "key": str(payload["index"]),
++                    # Exactly the markdown string the overlay compiler embeds,
++                    # including any local render-bridge escaping.
++                    "markdown": _payload_markdown(payload),
++                    "width_pt": max(8.0, payload["inner_bbox"][2] - payload["inner_bbox"][0]),
++                    "font_size_pt": payload["render_font_size_pt"],
++                    "leading_em": payload["render_leading_em"],
++                    "font_weight": payload["font_weight"],
++                }
++                for payload in payloads
++                if payload["render_kind"] != "plain_line"
++            ]
++            if entries:
++                try:
++                    measured = measure_natural_heights(
++                        entries, work_dir=work_dir, font_family=font_family, font_paths=font_paths
++                    )
++                except RuntimeError as exc:
++                    diagnostics["measurement_failures"].append(f"page {page_idx + 1}: {exc}")
++                else:
++                    by_index = {payload["index"]: payload for payload in payloads}
++                    for key, height in measured.items():
++                        try:
++                            index = int(key)
++                        except ValueError:
++                            continue
++                        payload = by_index.get(index)
++                        if payload is None or height <= 0:
++                            continue
++                        heights[index] = height
++                        diagnostics["measured_blocks"] = int(diagnostics["measured_blocks"]) + 1
++
++        for payload in payloads:
++            heights.setdefault(payload["index"], payload_height_pt(payload))
++        plan = plan_vertical_flow(payloads, heights=heights, obstacles=obstacles)
++        debug_path = os.environ.get("PDF2ZH_FLOW_DEBUG", "").strip()
++        if debug_path:
++            dump = {
++                "page": page_idx + 1,
++                "payloads": [
++                    {"item": payload["item"].get("item_id"),
++                     "index": payload["index"],
++                     "font_size_pt": payload["render_font_size_pt"],
++                     "leading_em": payload["render_leading_em"],
++                     "inner_bbox": list(payload["inner_bbox"]),
++                     "cover_bbox": list(payload["cover_bbox"]),
++                     "measured_h": heights.get(payload["index"]),
++                     "estimated_h": round(payload_height_pt(payload), 2),
++                     "markdown_len": len(_payload_markdown(payload))}
++                    for payload in payloads
++                ],
++                "plan": {str(payloads[k]["item"].get("item_id")): v for k, v in plan.items() if k < len(payloads)},
++                "obstacles": [list(o) for o in obstacles],
++            }
++            Path(debug_path).parent.mkdir(parents=True, exist_ok=True)
++            Path(debug_path).write_text(json.dumps(dump, ensure_ascii=False, indent=2))
++        if not plan:
++            continue
++        for payload in payloads:
++            new_top = plan.get(payload["index"])
++            if new_top is None:
++                continue
++            items[payload["index"]][FLOW_TOP_FIELD] = new_top
++            diagnostics["moved"] = int(diagnostics["moved"]) + 1
++            move = payload["inner_bbox"][1] - new_top
++            diagnostics["max_move_pt"] = round(max(float(diagnostics["max_move_pt"]), move), 2)
++    return diagnostics
+diff --git a/backend/scripts/services/rendering/typst/overlay_ops.py b/backend/scripts/services/rendering/typst/overlay_ops.py
+index 42e26dd..437cd9c 100644
+--- a/backend/scripts/services/rendering/typst/overlay_ops.py
++++ b/backend/scripts/services/rendering/typst/overlay_ops.py
+@@ -2,0 +3 @@ from __future__ import annotations
++import os
+@@ -8,0 +10 @@ from foundation.config import fonts
++from foundation.config import paths
+@@ -9,0 +12 @@ from services.rendering.api.render_payloads import prepare_render_payloads_by_pa
++from services.rendering.typst.overlay_flow import plan_overlay_vertical_flow
+@@ -99,0 +103,30 @@ def overlay_translated_pages_on_doc(
++    flow_diagnostics: dict[str, object] = {}
++    vertical_flow_disabled = os.environ.get("RETAIN_PDF_DISABLE_VERTICAL_FLOW", "").strip().lower() in {"1", "true", "yes", "on"}
++    try:
++        if vertical_flow_disabled:
++            raise RuntimeError("disabled by RETAIN_PDF_DISABLE_VERTICAL_FLOW")
++        flow_diagnostics = plan_overlay_vertical_flow(
++            doc,
++            ordered_page_indices,
++            translated_pages,
++            work_dir=(temp_root or paths.OUTPUT_DIR) / "block-measure",
++            font_family=font_family,
++            font_paths=font_paths,
++        )
++    except Exception as exc:  # layout polish must never block a render
++        flow_diagnostics = {"error": f"{type(exc).__name__}: {exc}", "disabled": vertical_flow_disabled}
++    if flow_diagnostics.get("moved"):
++        print(
++            "overlay vertical flow: "
++            f"pages={flow_diagnostics.get('pages')} "
++            f"blocks={flow_diagnostics.get('blocks')} "
++            f"moved={flow_diagnostics.get('moved')} "
++            f"measured={flow_diagnostics.get('measured_blocks')} "
++            f"max_move={flow_diagnostics.get('max_move_pt')}pt",
++            flush=True,
++        )
++    for failure in flow_diagnostics.get("measurement_failures", []) or []:
++        print(f"overlay vertical flow measurement fallback: {failure}", flush=True)
++    if flow_diagnostics.get("error"):
++        print(f"overlay vertical flow skipped: {flow_diagnostics['error']}", flush=True)
++
+@@ -123,0 +157 @@ def overlay_translated_pages_on_doc(
++        diagnostics["vertical_flow"] = flow_diagnostics
+@@ -166,0 +201 @@ def overlay_translated_pages_on_doc(
++        diagnostics["vertical_flow"] = flow_diagnostics
+@@ -194,0 +230 @@ def overlay_translated_pages_on_doc(
++    diagnostics["vertical_flow"] = flow_diagnostics
+diff --git a/backend/scripts/services/rendering/typst/source_builder.py b/backend/scripts/services/rendering/typst/source_builder.py
+index f9efc81..a1edf9e 100644
+--- a/backend/scripts/services/rendering/typst/source_builder.py
++++ b/backend/scripts/services/rendering/typst/source_builder.py
+@@ -13,0 +14,38 @@ from services.rendering.typst.shared import escape_typst_string
++# Local render bridges (for example the PDFMathTranslate RetainPDF bridge) adjust
++# every generated markdown body so that measured and rendered text agree. The
++# measurement pass has to run through the same adjustment, otherwise the heights
++# it reports do not describe the document that is actually compiled.
++_generated_source_adapter = None
++
++
++def set_generated_source_adapter(adapter) -> None:
++    global _generated_source_adapter
++    _generated_source_adapter = adapter
++
++
++def adapt_generated_source(source: str) -> str:
++    return _generated_source_adapter(source) if _generated_source_adapter else source
++
++
++def markdown_body_expression(
++    markdown_name: str,
++    *,
++    font_size_pt: float,
++    leading_em: float,
++    font_weight: str,
++    width_expression: str,
++) -> str:
++    """Typst expression that lays out one markdown body at its natural size.
++
++    This is the single source of truth for how a translated paragraph body is
++    drawn, so the natural-height measurement used by the vertical flow planner
++    can never drift away from what the compiler actually renders.
++    """
++    return (
++        f"block(width: {width_expression})[#{{ "
++        f'set text(size: {font_size_pt}pt, weight: "{font_weight}"); '
++        f"set par(leading: {leading_em}em); "
++        f"cmarker.render({markdown_name}, math: mitex) }}]"
++    )
++
++
+@@ -114,0 +153,7 @@ def _build_typst_block(block_id: str, block: RenderBlock) -> str:
++    body_expression = markdown_body_expression(
++        markdown_name,
++        font_size_pt=font_size,
++        leading_em=leading,
++        font_weight=font_weight,
++        width_expression=f"{width}pt",
++    )
+@@ -117 +162 @@ def _build_typst_block(block_id: str, block: RenderBlock) -> str:
+-        f'#let {body_name} = block(width: {width}pt)[#{{ set text(size: {font_size}pt, weight: "{font_weight}"); set par(leading: {leading}em); cmarker.render({markdown_name}, math: mitex) }}]\n'
++        f"#let {body_name} = {body_expression}\n"

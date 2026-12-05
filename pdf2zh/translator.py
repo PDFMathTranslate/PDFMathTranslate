@@ -24,6 +24,12 @@ from tencentcloud.tmt.v20180321.tmt_client import TmtClient
 
 from pdf2zh.cache import TranslationCache
 from pdf2zh.config import ConfigManager
+from pdf2zh.hy_mt2 import (
+    OPTIONS as HY_MT2_OPTIONS,
+    ACADEMIC_TERMS,
+    academic_prompt,
+    is_hy_mt2,
+)
 
 
 from tenacity import retry, retry_if_exception_type
@@ -292,6 +298,22 @@ class OllamaTranslator(BaseTranslator):
     }
     CustomPrompt = True
 
+    _HY_LANGUAGE_NAMES = {
+        "en": "English",
+        "zh": "简体中文",
+        "zh-cn": "简体中文",
+        "zh-hans": "简体中文",
+        "zh-tw": "繁体中文",
+        "zh-hant": "繁体中文",
+        "fr": "French",
+        "de": "German",
+        "ja": "Japanese",
+        "ko": "Korean",
+        "ru": "Russian",
+        "es": "Spanish",
+        "it": "Italian",
+    }
+
     def __init__(
         self,
         lang_in: str,
@@ -304,27 +326,104 @@ class OllamaTranslator(BaseTranslator):
         self.set_envs(envs)
         if not model:
             model = self.envs["OLLAMA_MODEL"]
+        # HY-MT2 is instruction driven; explicit language names avoid its
+        # defaulting `zh` to Traditional Chinese in Ollama's generic prompt.
+        self.is_hy_mt2 = is_hy_mt2(model)
+        if self.is_hy_mt2:
+            lang_in = self._HY_LANGUAGE_NAMES.get(lang_in.lower(), lang_in)
+            lang_out = self._HY_LANGUAGE_NAMES.get(lang_out.lower(), lang_out)
         super().__init__(lang_in, lang_out, model, ignore_cache)
-        self.options = {
-            "temperature": 0,  # 随机采样可能会打断公式标记
-            "num_predict": 2000,
-        }
+        self.options = {"temperature": 0, "num_predict": 2000}
+        if self.is_hy_mt2:
+            self.options.update(
+                temperature=0.2,
+                top_p=0.6,
+                top_k=20,
+                repeat_penalty=1.05,
+                num_predict=2048,
+                num_ctx=4096,
+            )
+        keep_alive_env = self.envs.get("OLLAMA_KEEP_ALIVE") or os.environ.get(
+            "OLLAMA_KEEP_ALIVE"
+        )
+        if keep_alive_env is not None and str(keep_alive_env).strip() != "":
+            raw_ka = str(keep_alive_env).strip()
+            self.keep_alive = int(raw_ka) if raw_ka.isdigit() else raw_ka
+        else:
+            self.keep_alive = 60 if self.is_hy_mt2 else "5m"
         self.client = ollama.Client(
             host=self.envs["OLLAMA_HOST"],
         )
         self.prompt_template = prompt
-        self.add_cache_impact_parameters("temperature", self.options["temperature"])
+        for key, value in self.options.items():
+            self.add_cache_impact_parameters(key, value)
+        if self.is_hy_mt2:
+            self.add_cache_impact_parameters("prompt", self.prompt("", prompt))
+            self.add_cache_impact_parameters("academic_terms", ACADEMIC_TERMS)
+
+    def prompt(self, text, prompt_template=None):
+        if self.is_hy_mt2 and prompt_template is None:
+            return [
+                {
+                    "role": "user",
+                    "content": academic_prompt(
+                        text,
+                        self.lang_out,
+                        term_library=getattr(self, "term_library", None),
+                    ),
+                }
+            ]
+        return super().prompt(text, prompt_template)
 
     def do_translate(self, text: str) -> str:
-        if (max_token := len(text) * 5) > self.options["num_predict"]:
-            self.options["num_predict"] = max_token
-
+        cancellation = getattr(self, "cancellation_event", None)
+        streaming = getattr(self, "strict_output", False) and cancellation is not None
+        options = self.options
+        if not self.is_hy_mt2:
+            options = {
+                **options,
+                "num_predict": max(options["num_predict"], len(text) * 5),
+            }
         response = self.client.chat(
             model=self.model,
             messages=self.prompt(text, self.prompt_template),
-            options=self.options,
+            options=options,
+            keep_alive=self.keep_alive,
+            **({"stream": True} if streaming else {}),
         )
-        content = self._remove_cot_content(response.message.content or "")
+        if streaming:
+            from concurrent.futures import CancelledError
+
+            fragments, complete, done_reason = [], False, None
+            try:
+                for part in response:
+                    if cancellation.is_set():
+                        raise CancelledError("RetainPDF 翻译已取消")
+                    fragments.append(part.message.content or "")
+                    if part.done:
+                        complete, done_reason = True, part.done_reason
+            finally:
+                if hasattr(response, "close"):
+                    response.close()
+            if not complete:
+                raise ValueError("模型流未完整结束，RetainPDF 已拒绝不完整译文。")
+            content = self._remove_cot_content("".join(fragments))
+        else:
+            content = self._remove_cot_content(response.message.content or "")
+            done_reason = response.done_reason
+        if done_reason == "length":
+            if getattr(self, "strict_output", False):
+                raise ValueError(
+                    "模型输出达到长度上限，RetainPDF 已拒绝不完整译文。请缩小翻译段落。"
+                )
+            if content.strip():
+                logger.warning(
+                    "模型输出达到长度上限，保留已有译文 (%d 字符)", len(content)
+                )
+                return content.strip()
+            raise ValueError("模型输出达到长度上限，未缓存不完整译文。请缩小翻译段落。")
+        if not content.strip():
+            raise ValueError("模型未返回译文，未写入翻译缓存。")
         return content.strip()
 
     @staticmethod

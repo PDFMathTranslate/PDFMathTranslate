@@ -98,6 +98,7 @@ def translate_patch(
     ultrafast: bool = False,
     perf=None,
     text_items=None,
+    term_library=None,
     **kwarg: Any,
 ) -> None:
     if ultrafast and not thread:
@@ -118,6 +119,7 @@ def translate_patch(
         envs,
         prompt,
         ignore_cache,
+        term_library=term_library,
     )
 
     assert device is not None
@@ -389,6 +391,7 @@ def translate_stream(
     ignore_cache: bool = False,
     ultrafast: bool = False,
     perf=None,
+    term_library=None,
     **kwarg: Any,
 ):
     if ultrafast and not thread:
@@ -572,6 +575,7 @@ def translate(
     skip_subset_fonts: bool = False,
     ignore_cache: bool = False,
     ultrafast: bool = False,
+    term_library=None,
     **kwarg: Any,
 ):
     if not files:
@@ -586,7 +590,8 @@ def translate(
         raise PDFValueError("Some files do not exist.")
 
     result_files = []
-
+    if output:
+        Path(output).mkdir(parents=True, exist_ok=True)
     for file in files:
         perf = None
         if ultrafast:
