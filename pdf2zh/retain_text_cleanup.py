@@ -17,18 +17,36 @@ import fitz
 
 _RESET = {"Tm", "Td", "TD", "T*", "ET"}
 _TEXT_STYLE = {"Tc", "Tw", "Tf", "Tz", "Ts", "TL"}
+_COLOR_STYLE = {
+    "g",
+    "G",
+    "rg",
+    "RG",
+    "k",
+    "K",
+    "cs",
+    "CS",
+    "sc",
+    "SC",
+    "scn",
+    "SCN",
+}
 _TEXT_SHOW = {"Tj", "TJ"}
 _EPS = 0.02
 _COVER_EDGE_MARGIN_PT = 1.25
+_METRIC_BBOX_OVERHANG_PT = 0.1
+_METRIC_COVER_EDGE_MARGIN_PT = 0.75
 
 
 @dataclass(frozen=True)
 class _Candidate:
-    stream: int
+    stream: int | str
     instruction: int
     text: str
     bbox: tuple[float, float, float, float]
     glyphs: tuple[tuple[Any, ...], ...]
+    attested: bool = False
+    mask_bboxes: tuple[tuple[float, float, float, float], ...] = ()
 
 
 def _norm(text: str) -> str:
@@ -45,12 +63,12 @@ def _rect(value: Any, fitz: Any) -> Any | None:
     return box if not box.is_empty and all(math.isfinite(v) for v in box) else None
 
 
-def _contains(outer: Any, inner: Any) -> bool:
+def _contains(outer: Any, inner: Any, tolerance_pt: float = _EPS) -> bool:
     return (
-        outer.x0 <= inner.x0 + _EPS
-        and outer.y0 <= inner.y0 + _EPS
-        and outer.x1 >= inner.x1 - _EPS
-        and outer.y1 >= inner.y1 - _EPS
+        outer.x0 - tolerance_pt <= inner.x0
+        and outer.y0 - tolerance_pt <= inner.y0
+        and outer.x1 + tolerance_pt >= inner.x1
+        and outer.y1 + tolerance_pt >= inner.y1
     )
 
 
@@ -193,6 +211,52 @@ def _trace_matches(page: Any, text: str) -> list[tuple[int, int, int, Any, int, 
     return matches
 
 
+def _trace_glyph_matches(
+    glyphs: Sequence[tuple[Any, ...]],
+    traces: Sequence[Mapping[str, Any]],
+    *,
+    ignore_glyph_ids: bool = False,
+) -> list[tuple[int, int, int, Any, int, tuple]]:
+    """Find exact styled glyph ranges without rescanning or decoding page text."""
+
+    def key(glyph):
+        return glyph[:9] + glyph[10:] if ignore_glyph_ids else glyph
+
+    target = tuple(key(glyph) for glyph in glyphs)
+    if not target:
+        return []
+    matches = []
+    for trace_index, trace in enumerate(traces):
+        chars = trace.get("chars", ())
+        actual = [_glyph_key(trace, char) for char in chars]
+        keys = [key(glyph) for glyph in actual]
+        for start in range(len(keys) - len(target) + 1):
+            end = start + len(target)
+            if tuple(keys[start:end]) != target:
+                continue
+            boxes = [
+                box
+                for char in chars[start:end]
+                if (box := _rect(char[3], fitz)) is not None
+            ]
+            if not boxes:
+                continue
+            box = boxes[0]
+            for other in boxes[1:]:
+                box |= other
+            matches.append(
+                (
+                    trace_index,
+                    start,
+                    end,
+                    box,
+                    int(trace.get("seqno", -1)),
+                    tuple(actual[start:end]),
+                )
+            )
+    return matches
+
+
 def _line_texts(item: Mapping[str, Any]) -> list[tuple[str, Any]]:
     """Use frozen source spans when the original line attests their text."""
     translated = item.get("translated_text")
@@ -239,13 +303,59 @@ def _line_texts(item: Mapping[str, Any]) -> list[tuple[str, Any]]:
         for span, text in zip(spans, texts):
             if (
                 span.get("type", "text") != "text"
-                or not text.isascii()
+                or not any(char.isascii() and char.isalpha() for char in text)
                 or not _norm(text)
             ):
                 continue
             box = _rect(span.get("bbox", line.get("bbox")), fitz)
             if box is not None and _contains(line_box, box):
                 result.append((text, box))
+    return result
+
+
+def _attested_node_lines(
+    item: Mapping[str, Any],
+) -> list[tuple[str, Any, Any]]:
+    """Return source-node text and row boxes only when it attests one line."""
+    translated = item.get("translated_text")
+    item_box = _rect(item.get("bbox"), fitz)
+    nodes = item.get("source_nodes", ()) or ()
+    if (
+        not isinstance(translated, str)
+        or not _norm(translated)
+        or item_box is None
+        or not nodes
+    ):
+        return []
+    result = []
+    for line in item.get("lines", ()) or ():
+        if not isinstance(line, Mapping):
+            continue
+        spans = line.get("spans", ())
+        if not spans or any(not isinstance(span, Mapping) for span in spans):
+            continue
+        texts = [span.get("content", span.get("text", "")) for span in spans]
+        if any(not isinstance(text, str) for text in texts):
+            continue
+        line_box = _rect(line.get("bbox"), fitz)
+        if line_box is None or not _contains(item_box, line_box):
+            continue
+        raw_line = _norm("".join(texts))
+        matched = [
+            node
+            for node in nodes
+            if isinstance(node, Mapping)
+            and node.get("disposition") == "translate"
+            and isinstance(node.get("original"), str)
+            and _norm(node["original"]) == raw_line
+            and (box := _rect(node.get("bbox"), fitz)) is not None
+            and _contains(box, line_box)
+            and _contains(line_box, box)
+        ]
+        if len(matched) == 1:
+            node_box = _rect(matched[0].get("bbox"), fitz)
+            if node_box is not None:
+                result.append((_norm(matched[0]["original"]), node_box, line_box))
     return result
 
 
@@ -262,9 +372,14 @@ def _regions(page: Any) -> list[Any] | None:
         return None
 
 
-def _white_cover_after(page: Any, seqno: int) -> list[Any]:
+def _white_cover_after(
+    page: Any,
+    seqno: int,
+    drawings: Sequence[Any] | None = None,
+    margin_pt: float = _COVER_EDGE_MARGIN_PT,
+) -> list[tuple[Any, Any]]:
     covers = []
-    for drawing in page.get_drawings():
+    for drawing in page.get_drawings() if drawings is None else drawings:
         fill = drawing.get("fill")
         items = drawing.get("items", ())
         if (
@@ -280,15 +395,15 @@ def _white_cover_after(page: Any, seqno: int) -> list[Any]:
         box = _rect(drawing.get("rect"), fitz)
         if box is not None:
             # A fully contained glyph can still contribute to an antialiased
-            # pixel at the cover edge. Keep a margin beyond one 1x raster pixel.
+            # pixel at the cover edge; the caller selects the required inset.
             interior = box + (
-                _COVER_EDGE_MARGIN_PT,
-                _COVER_EDGE_MARGIN_PT,
-                -_COVER_EDGE_MARGIN_PT,
-                -_COVER_EDGE_MARGIN_PT,
+                margin_pt,
+                margin_pt,
+                -margin_pt,
+                -margin_pt,
             )
             if not interior.is_empty:
-                covers.append(interior)
+                covers.append((box, interior))
     return covers
 
 
@@ -322,12 +437,15 @@ def _marked_text_shows(streams: Sequence[Sequence[Any]]) -> set[tuple[int, int]]
 
 def _candidates(
     source_pdf: Any,
+    page_index: int,
     source_page: Any,
     mono_page: Any,
+    mono_pdf_page: Any,
     source_streams: Sequence[Any],
     items: Sequence[Mapping[str, Any]],
     covers: Sequence[Any],
     pikepdf: Any,
+    renderer_masks_attested: bool = False,
 ) -> list[_Candidate]:
     source_ops = [
         _parse_stream(source_pdf, stream, pikepdf) for stream in source_streams
@@ -347,8 +465,36 @@ def _candidates(
     math_boxes = _inline_boxes(items)
 
     lines = [(item, text, box) for item in items for text, box in _line_texts(item)]
+    attested_nodes = [
+        (item, text, node_box, line_box)
+        for item in items
+        for text, node_box, line_box in _attested_node_lines(item)
+    ]
 
-    shows = []
+    from pdf2zh.retain_text_forms import bound_text_forms
+    from pdf2zh.retain_text_trace import trace_root_text_shows
+
+    form_streams = bound_text_forms(
+        source_pdf.pages[page_index], mono_pdf_page, source_ops
+    )
+    form_ops = {
+        name: _parse_stream(source_pdf, stream, pikepdf)
+        for name, stream in form_streams.items()
+    }
+    form_marked = {
+        name: _marked_text_shows([instructions])
+        for name, instructions in form_ops.items()
+    }
+    tagged_shows = trace_root_text_shows(
+        source_pdf,
+        page_index,
+        source_ops,
+        source_page,
+        _glyph_key,
+        form_ops=form_ops,
+    )
+
+    show_positions_by_text: dict[str, list[tuple[int, int]]] = defaultdict(list)
     for stream_index, ops in enumerate(source_ops):
         for op_index, instruction in enumerate(ops):
             if (
@@ -357,62 +503,210 @@ def _candidates(
             ):
                 text = _ascii_show(instruction, pikepdf)
                 if text is not None:
-                    shows.append((stream_index, op_index, _norm(text)))
+                    normalized = _norm(text)
+                    show_positions_by_text[normalized].append((stream_index, op_index))
 
     results = []
     mono_regions = _regions(mono_page)
     if mono_regions is None:
         return []
-    for stream_index, ops in enumerate(source_ops):
-        for op_index, instruction in enumerate(ops):
-            if (
-                not hasattr(instruction, "operator")
-                or str(instruction.operator) not in _TEXT_SHOW
-            ):
+    mono_traces = mono_page.get_texttrace()
+    mono_drawings = mono_page.get_drawings()
+    mono_matches_by_glyphs: dict[tuple, list[tuple[int, int, int, Any, int, tuple]]] = (
+        {}
+    )
+    show_ops = [
+        ((stream_index, op_index), instruction)
+        for stream_index, ops in enumerate(source_ops)
+        for op_index, instruction in enumerate(ops)
+    ] + [
+        ((name, op_index), instruction)
+        for name, ops in form_ops.items()
+        for op_index, instruction in enumerate(ops)
+    ]
+    for (stream_index, op_index), instruction in show_ops:
+        if (
+            not hasattr(instruction, "operator")
+            or str(instruction.operator) not in _TEXT_SHOW
+        ):
+            continue
+        tagged = tagged_shows.get((stream_index, op_index))
+        if tagged is not None:
+            text = tagged.text
+            source_box = _rect(tagged.bbox, fitz)
+            source_glyphs = tagged.glyphs
+        else:
+            # The fallback accepts only a single root opcode and trace
+            # occurrence; repeated or non-ASCII text needs tagged binding.
+            if isinstance(stream_index, str):
                 continue
             text = _ascii_show(instruction, pikepdf)
             if text is None:
                 continue
             normalized = _norm(text)
-            line_matches = [line for line in lines if _norm(line[1]) == normalized]
-            if (
-                len(line_matches) != 1
-                or sum(show[2] == normalized for show in shows) != 1
-            ):
+            same_text_ops = show_positions_by_text.get(normalized, ())
+            trace_matches = _trace_matches(source_page, normalized)
+            if len(same_text_ops) != 1 or len(trace_matches) != 1:
                 continue
-            if (stream_index, op_index) in marked:
-                continue
+            source_match = trace_matches[0]
+            source_box = _rect(source_match[3], fitz)
+            source_glyphs = source_match[5]
+        if source_box is None or not source_glyphs:
+            continue
+        normalized = _norm(text)
+        line_matches = [
+            line
+            for line in lines
+            if _norm(line[1]) == normalized and _contains(line[2], source_box)
+        ]
+        node_matches = [
+            node
+            for node in attested_nodes
+            if tagged is not None
+            and normalized in node[1]
+            and _contains(node[2], source_box)
+            and _contains(node[3], source_box)
+        ]
+        if isinstance(stream_index, str) and tagged is not None and not node_matches:
+            node_matches = [
+                node
+                for node in attested_nodes
+                if _contains(node[2], source_box) and _contains(node[3], source_box)
+            ]
+        renderer_cover = next(
+            (cover for cover in covers if _contains(cover, source_box)), None
+        )
+        renderer_attested = (
+            renderer_masks_attested
+            and tagged is not None
+            and renderer_cover is not None
+            and any(
+                isinstance(item.get("translated_text"), str)
+                and _norm(item["translated_text"])
+                for item in items
+            )
+        )
+        node_attested = len(node_matches) == 1
+        metric_overhang = False
+        if renderer_attested:
+            item = None
+            line_box = renderer_cover
+            node_attested = False
+        elif len(line_matches) == 1:
             item, _, line_box = line_matches[0]
-            item_box = _rect(item.get("bbox"), fitz)
-            if item_box is None:
-                continue
-            source_matches = _trace_matches(source_page, text)
-            mono_matches = _trace_matches(mono_page, text)
-            if len(source_matches) != 1 or len(mono_matches) != 1:
-                continue
-            sm, mm = source_matches[0], mono_matches[0]
-            source_box, mono_box = sm[3], mm[3]
+            node_attested = node_attested and node_matches[0][0] is item
             if (
-                not _contains(line_box, source_box)
-                or not _contains(line_box, mono_box)
-                or not _contains(item_box, source_box)
-                or not _contains(item_box, mono_box)
+                not node_attested
+                and renderer_cover is None
+                and covers
+                and any(
+                    _contains(cover, source_box, _METRIC_BBOX_OVERHANG_PT)
+                    for cover in covers
+                )
+            ):
+                metric_overhang = True
+        elif not line_matches and node_attested:
+            item, _, _, line_box = node_matches[0]
+        elif renderer_cover is None and covers:
+            # Font text traces can overhang the parser's logical line/item
+            # bounds by a fraction of a point. This fallback applies only when
+            # the requested source cover itself misses the trace by at most
+            # 0.1 pt; a layout mismatch alone is insufficient.
+            overhang_lines = [
+                line
+                for line in lines
+                if _norm(line[1]) == normalized
+                and _contains(line[2], source_box, _METRIC_BBOX_OVERHANG_PT)
+            ]
+            if len(overhang_lines) != 1 or not any(
+                _contains(cover, source_box, _METRIC_BBOX_OVERHANG_PT)
+                for cover in covers
             ):
                 continue
-            if not covers or not any(_contains(cover, source_box) for cover in covers):
+            item, _, line_box = overhang_lines[0]
+            node_attested = False
+            metric_overhang = True
+        else:
+            continue
+        if line_box is None:
+            continue
+        if isinstance(stream_index, str):
+            marked_form = form_marked.get(stream_index)
+            if marked_form is None or (0, op_index) in marked_form:
                 continue
-            if not any(
-                _contains(cover, mono_box)
-                for cover in _white_cover_after(mono_page, mm[4])
-            ):
-                continue
+        elif (stream_index, op_index) in marked:
+            continue
+        item_box = _rect(item.get("bbox"), fitz) if item is not None else None
+        attested = node_attested or renderer_attested
+        if not attested and item_box is None:
+            continue
+        tolerance = _METRIC_BBOX_OVERHANG_PT if metric_overhang else _EPS
+        cover_margin = (
+            0.0
+            if attested
+            else (
+                _METRIC_COVER_EDGE_MARGIN_PT
+                if metric_overhang
+                else _COVER_EDGE_MARGIN_PT
+            )
+        )
+        # The translation may repaint the same text after the white cover.
+        ignore_glyph_ids = isinstance(stream_index, str)
+        glyph_key = (ignore_glyph_ids, tuple(source_glyphs))
+        if glyph_key not in mono_matches_by_glyphs:
+            mono_matches_by_glyphs[glyph_key] = _trace_glyph_matches(
+                source_glyphs,
+                mono_traces,
+                ignore_glyph_ids=ignore_glyph_ids,
+            )
+        mono_matches = []
+        for match in mono_matches_by_glyphs[glyph_key]:
+            covering_masks = tuple(
+                tuple(mask)
+                for mask, interior in _white_cover_after(
+                    mono_page,
+                    match[4],
+                    drawings=mono_drawings,
+                    margin_pt=cover_margin,
+                )
+                if _contains(interior, match[3])
+            )
+            if covering_masks:
+                mono_matches.append((match, covering_masks))
+        if len(mono_matches) != 1:
+            continue
+        mm, mask_bboxes = mono_matches[0]
+        mono_box = mm[3]
+        if not _contains(line_box, source_box, tolerance) or not _contains(
+            line_box, mono_box, tolerance
+        ):
+            continue
+        if not renderer_attested and (
+            item_box is None
+            or not _contains(item_box, source_box, tolerance)
+            or not _contains(item_box, mono_box, tolerance)
+        ):
+            continue
+        if not covers or not any(
+            _contains(cover, source_box, tolerance) for cover in covers
+        ):
+            continue
+        if not attested:
             if any(source_box.intersects(box) for box in blocked + mono_regions):
                 continue
             if any(source_box.intersects(box) for box in math_boxes):
                 continue
-            results.append(
-                _Candidate(stream_index, op_index, text, tuple(source_box), mm[5])
+        results.append(
+            _Candidate(
+                stream_index,
+                op_index,
+                text,
+                tuple(source_box),
+                mm[5],
+                attested=attested,
+                mask_bboxes=mask_bboxes,
             )
+        )
     # A text show advances the drawing position. Only drop a covered suffix
     # before a position reset, so any surviving shows keep their original origin.
     eligible = {
@@ -425,7 +719,7 @@ def _candidates(
             operator = str(getattr(ops[index], "operator", ""))
             if operator in _RESET:
                 position_resets = True
-            elif operator in _TEXT_STYLE:
+            elif operator in _TEXT_STYLE or operator in _COLOR_STYLE:
                 continue
             elif (
                 position_resets
@@ -434,8 +728,28 @@ def _candidates(
                 removable.append(candidate)
             else:
                 position_resets = False
+    for form_name, ops in form_ops.items():
+        position_resets = False
+        for index in range(len(ops) - 1, -1, -1):
+            operator = str(getattr(ops[index], "operator", ""))
+            if operator in _RESET:
+                position_resets = True
+            elif operator in _TEXT_STYLE or operator in _COLOR_STYLE:
+                continue
+            elif (
+                position_resets
+                and (candidate := eligible.get((form_name, index))) is not None
+            ):
+                removable.append(candidate)
+            else:
+                position_resets = False
     return sorted(
-        removable, key=lambda candidate: (candidate.stream, candidate.instruction)
+        removable,
+        key=lambda candidate: (
+            isinstance(candidate.stream, str),
+            str(candidate.stream),
+            candidate.instruction,
+        ),
     )
 
 
@@ -504,16 +818,19 @@ def _edit_page(
     stream_indexes: Sequence[int],
 ) -> None:
     import pikepdf
+    from pdf2zh.retain_text_forms import replace_text_forms
 
-    remove = defaultdict(set)
+    remove_root = defaultdict(set)
+    remove_forms = defaultdict(set)
     for candidate in candidates:
-        remove[candidate.stream].add(candidate.instruction)
+        target = remove_forms if isinstance(candidate.stream, str) else remove_root
+        target[candidate.stream].add(candidate.instruction)
     with pikepdf.open(input_path) as pdf:
         page = pdf.pages[page_index]
         streams = _streams(page, pikepdf)
         if any(index < 0 or index >= len(streams) for index in stream_indexes):
             raise ValueError("source root stream prefix changed")
-        for stream_index, instruction_indexes in remove.items():
+        for stream_index, instruction_indexes in remove_root.items():
             mono_stream_index = stream_indexes[stream_index]
             ops = _parse_stream(pdf, streams[mono_stream_index], pikepdf)
             if max(instruction_indexes) >= len(ops):
@@ -527,6 +844,26 @@ def _edit_page(
             streams[mono_stream_index] = pdf.make_stream(
                 pikepdf.unparse_content_stream(kept), d=pikepdf.Dictionary(metadata)
             )
+        form_replacements = {}
+        for form_name, instruction_indexes in remove_forms.items():
+            resources = page.get("/Resources", pikepdf.Dictionary())
+            form = resources.get("/XObject", pikepdf.Dictionary()).get(form_name)
+            if not isinstance(form, pikepdf.Stream):
+                raise ValueError("source Form resource changed")
+            ops = _parse_stream(pdf, form, pikepdf)
+            if max(instruction_indexes) >= len(ops):
+                raise ValueError("Form text operation index changed")
+            kept = [op for i, op in enumerate(ops) if i not in instruction_indexes]
+            metadata = {
+                key: value
+                for key, value in form.items()
+                if str(key) not in {"/Length", "/Filter", "/DecodeParms"}
+            }
+            form_replacements[form_name] = pdf.make_stream(
+                pikepdf.unparse_content_stream(kept), d=pikepdf.Dictionary(metadata)
+            )
+        if form_replacements:
+            replace_text_forms(page, form_replacements)
         contents = page.get("/Contents")
         page["/Contents"] = (
             pikepdf.Array(streams)
@@ -541,13 +878,21 @@ def cleanup_covered_source_text(
     rendered_mono_path: str | os.PathLike[str],
     translated_items_by_page: Mapping[int, Sequence[Mapping[str, Any]]],
     cover_bboxes_by_page: Mapping[int, Sequence[Sequence[float]]],
+    *,
+    renderer_masks_attested: bool = False,
+    bound_streams: dict[int, tuple[int, ...]] | None = None,
 ) -> dict[str, Any]:
     """Remove safe covered text-show operations; page keys are zero-based.
 
     Items use Retain's ``source_text``, ``lines`` and ``inline_math`` records;
     covers are the actual renderer cover rectangles in PyMuPDF page coordinates.
-    The source is read-only. Each candidate page is atomically accepted only if
-    its full-page rasters at 1x, 2x and 3x and every remaining glyph bbox match.
+    ``renderer_masks_attested`` opts into exact tagged-show matching when the
+    caller has bound submitted cover rectangles to successfully rendered items.
+    If provided, ``bound_streams`` records the indexes of the output streams
+    matched to the original page, even when no complete text show is removed.
+    The source is read-only. Each staged page must retain all surviving glyph
+    bounds and match the full-page rasters at 2x and 3x. At 1x, only small pixel
+    changes along an attested mask edge are allowed.
     """
     import pikepdf
 
@@ -601,13 +946,24 @@ def cleanup_covered_source_text(
                                 str(index)
                             ] = "source_stream_prefix_mismatch"
                             continue
+                        if bound_streams is not None:
+                            bound_streams[index] = stream_indexes
                         covers = [
                             _rect(box, fitz)
                             for box in cover_bboxes_by_page.get(index, ())
                         ]
                         covers = [box for box in covers if box is not None]
                         candidates = _candidates(
-                            src_pdf, sp, mp, source_streams, items, covers, pikepdf
+                            src_pdf,
+                            index,
+                            sp,
+                            mp,
+                            mono_pdf.pages[index],
+                            source_streams,
+                            items,
+                            covers,
+                            pikepdf,
+                            renderer_masks_attested,
                         )
                         if not candidates:
                             report["skipped_pages"].setdefault(
@@ -625,53 +981,74 @@ def cleanup_covered_source_text(
                             continue
                         expected.subtract(removed)
                         expected += Counter()  # discard zero entries
-                        original_invariant = _invariant(work)
-                        candidate_fd, candidate_name = tempfile.mkstemp(
-                            prefix=f".{mono_path.name}.page-{index}-",
-                            suffix=".pdf",
-                            dir=mono_path.parent,
+                    # Close the staging readers before replacing the file.
+                    original_invariant = _invariant(work)
+                    candidate_fd, candidate_name = tempfile.mkstemp(
+                        prefix=f".{mono_path.name}.page-{index}-",
+                        suffix=".pdf",
+                        dir=mono_path.parent,
+                    )
+                    os.close(candidate_fd)
+                    candidate_path = Path(candidate_name)
+                    try:
+                        _edit_page(
+                            work, candidate_path, index, candidates, stream_indexes
                         )
-                        os.close(candidate_fd)
-                        candidate_path = Path(candidate_name)
-                        try:
-                            _edit_page(
-                                work, candidate_path, index, candidates, stream_indexes
-                            )
-                            if _invariant(candidate_path) != original_invariant:
+                        if _invariant(candidate_path) != original_invariant:
+                            report["skipped_pages"][
+                                str(index)
+                            ] = "boxes_links_or_outline_changed"
+                            continue
+                        with fitz.open(candidate_path) as after:
+                            if _trace_glyphs(after[index]) != expected:
                                 report["skipped_pages"][
                                     str(index)
-                                ] = "boxes_links_or_outline_changed"
+                                ] = "protected_glyphs_or_bboxes_changed"
                                 continue
-                            with fitz.open(candidate_path) as after:
-                                if _trace_glyphs(after[index]) != expected:
-                                    report["skipped_pages"][
-                                        str(index)
-                                    ] = "protected_glyphs_or_bboxes_changed"
-                                    continue
-                            if (
-                                scale := _first_changed_scale(
-                                    work, candidate_path, index
+                        if (
+                            scale := _first_changed_scale(work, candidate_path, index)
+                        ) is not None:
+                            mask_edge_only = False
+                            if scale == 1 and any(
+                                candidate.attested for candidate in candidates
+                            ):
+                                from pdf2zh.retain_text_raster import (
+                                    only_mask_edge_antialias,
                                 )
-                            ) is not None:
+
+                                mask_edge_only = only_mask_edge_antialias(
+                                    work,
+                                    candidate_path,
+                                    index,
+                                    sorted(
+                                        {
+                                            mask
+                                            for candidate in candidates
+                                            if candidate.attested
+                                            for mask in candidate.mask_bboxes
+                                        }
+                                    ),
+                                )
+                            if not mask_edge_only:
                                 report["skipped_pages"][
                                     str(index)
                                 ] = f"page_pixels_changed_at_{scale}x"
                                 continue
-                            os.chmod(candidate_path, mono_path.stat().st_mode & 0o777)
-                            os.replace(candidate_path, work)
-                            report["changed_pages"].append(index)
-                            report["removed"].extend(
-                                {
-                                    "page_idx": index,
-                                    "text": item.text,
-                                    "bbox": [round(v, 4) for v in item.bbox],
-                                    "stream": item.stream,
-                                    "instruction": item.instruction,
-                                }
-                                for item in candidates
-                            )
-                        finally:
-                            candidate_path.unlink(missing_ok=True)
+                        os.chmod(candidate_path, mono_path.stat().st_mode & 0o777)
+                        os.replace(candidate_path, work)
+                        report["changed_pages"].append(index)
+                        report["removed"].extend(
+                            {
+                                "page_idx": index,
+                                "text": item.text,
+                                "bbox": [round(v, 4) for v in item.bbox],
+                                "stream": item.stream,
+                                "instruction": item.instruction,
+                            }
+                            for item in candidates
+                        )
+                    finally:
+                        candidate_path.unlink(missing_ok=True)
                 except (
                     OSError,
                     RuntimeError,

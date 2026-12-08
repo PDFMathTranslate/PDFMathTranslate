@@ -28,6 +28,25 @@ def _text_spans(page):
     return result
 
 
+def _texttrace_box(page, text):
+    matches = []
+    for trace in page.get_texttrace():
+        chars = trace.get("chars", ())
+        if "".join(chr(char[0]) for char in chars) != text:
+            continue
+        boxes = [fitz.Rect(char[3]) for char in chars]
+        if boxes:
+            box = boxes[0]
+            for other in boxes[1:]:
+                box |= other
+            matches.append(box)
+    if len(matches) != 1:
+        raise AssertionError(
+            f"expected one text trace for {text!r}, got {len(matches)}"
+        )
+    return matches[0]
+
+
 def _items_for(lines):
     line_records = []
     source_lines = []
@@ -103,6 +122,42 @@ def _custom_font_source(path, content):
         page["/Resources"] = pikepdf.Dictionary({"/Font": fonts})
         page["/Contents"] = pdf.make_stream(content.encode("ascii"))
         changed = path.with_suffix(".changed.pdf")
+        pdf.save(changed)
+    changed.replace(path)
+
+
+def _form_source(path, content):
+    _custom_font_source(path, content)
+    with pikepdf.open(path) as pdf:
+        page = pdf.pages[0]
+        source_stream = page.get("/Contents")
+        form_resources = pikepdf.Dictionary(
+            {
+                key: value
+                for key, value in page.get("/Resources", pikepdf.Dictionary()).items()
+                if str(key) != "/XObject"
+            }
+        )
+        form = pdf.make_stream(
+            source_stream.read_bytes(),
+            d=pikepdf.Dictionary(
+                {
+                    "/Type": pikepdf.Name("/XObject"),
+                    "/Subtype": pikepdf.Name("/Form"),
+                    "/FormType": 1,
+                    "/BBox": pikepdf.Array([0, 0, 595, 792]),
+                    "/Resources": form_resources,
+                }
+            ),
+        )
+        page["/Resources"] = pikepdf.Dictionary(
+            {
+                "/Font": form_resources["/Font"],
+                "/XObject": pikepdf.Dictionary({"/Fm": form}),
+            }
+        )
+        page["/Contents"] = pdf.make_stream(b"q /Fm Do Q")
+        changed = path.with_suffix(".form.pdf")
         pdf.save(changed)
     changed.replace(path)
 
@@ -188,6 +243,131 @@ class CoveredTextCleanupTests(unittest.TestCase):
                 second = after[0].get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
                 self.assertEqual(first.samples, second.samples)
 
+    def test_covered_source_is_removed_when_translation_repeats_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, covered, mono = (
+                root / "source.pdf",
+                root / "covered.pdf",
+                root / "mono.pdf",
+            )
+            label = "Open science"
+            _standard_source(source, [label])
+            with fitz.open(source) as document:
+                line = _text_spans(document[0])[0]
+            cover = line[1] + (-2, -2, 2, 2)
+            _append_white_cover(source, covered, tuple(cover))
+            with fitz.open(covered) as document:
+                page = document[0]
+                page.insert_text((50, 100), label, fontname="helv", fontsize=12)
+                page.insert_text(
+                    (135, 100), "开放科学", fontname="china-s", fontsize=12
+                )
+                before = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+                document.save(mono)
+            item = _items_for([line])
+            item["translated_text"] = "Open science 开放科学"
+
+            cleanup_covered_source_text(source, mono, {0: [item]}, {0: [tuple(cover)]})
+
+            with fitz.open(mono) as document:
+                page = document[0]
+                text = page.get_text()
+                self.assertEqual(text.count(label), 1)
+                self.assertIn("开放科学", text)
+                self.assertEqual(
+                    page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False).samples,
+                    before.samples,
+                )
+
+    def test_small_font_bbox_overhang_is_removed_when_all_raster_gates_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _standard_source(source, ["Unique ASCII sentence"])
+            with fitz.open(source) as document:
+                page = document[0]
+                text = _text_spans(page)[0][0]
+                trace_box = _texttrace_box(page, text)
+
+            # The requested source cover and parser line start 0.076 pt below
+            # the trace. A larger rendered white rectangle still safely hides it.
+            logical_box = trace_box + (0, 0.076, 0, -0.024)
+            requested_cover = logical_box
+            rendered_cover = trace_box + (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(rendered_cover))
+            mono_before = Path(directory) / "mono-before-cleanup.pdf"
+            shutil.copy2(mono, mono_before)
+
+            report = cleanup_covered_source_text(
+                source,
+                mono,
+                {0: [_items_for([(text, logical_box, [])])]},
+                {0: [tuple(requested_cover)]},
+            )
+
+            self.assertEqual(report["changed_pages"], [0])
+            self.assertEqual(len(report["removed"]), 1)
+            with fitz.open(mono_before) as before, fitz.open(mono) as after:
+                self.assertIn(text, before[0].get_text())
+                self.assertNotIn(text, after[0].get_text())
+                for scale in (1, 2, 3):
+                    first = before[0].get_pixmap(
+                        matrix=fitz.Matrix(scale, scale), alpha=False
+                    )
+                    second = after[0].get_pixmap(
+                        matrix=fitz.Matrix(scale, scale), alpha=False
+                    )
+                    self.assertEqual(first.samples, second.samples)
+
+    def test_font_bbox_overhang_above_metric_tolerance_keeps_source_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _standard_source(source, ["Unique ASCII sentence"])
+            with fitz.open(source) as document:
+                page = document[0]
+                text = _text_spans(page)[0][0]
+                trace_box = _texttrace_box(page, text)
+
+            logical_box = trace_box + (0, 0.101, 0, -0.024)
+            requested_cover = logical_box
+            rendered_cover = trace_box + (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(rendered_cover))
+
+            report = cleanup_covered_source_text(
+                source,
+                mono,
+                {0: [_items_for([(text, logical_box, [])])]},
+                {0: [tuple(requested_cover)]},
+            )
+
+            self.assertEqual(report["changed_pages"], [])
+            with fitz.open(mono) as document:
+                self.assertIn(text, document[0].get_text())
+
+    def test_metric_layout_overhang_does_not_bypass_cover_that_contains_trace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _standard_source(source, ["Unique ASCII sentence"])
+            with fitz.open(source) as document:
+                page = document[0]
+                text = _text_spans(page)[0][0]
+                trace_box = _texttrace_box(page, text)
+
+            logical_box = trace_box + (0, 0.076, 0, -0.024)
+            requested_cover = trace_box + (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(requested_cover))
+
+            report = cleanup_covered_source_text(
+                source,
+                mono,
+                {0: [_items_for([(text, logical_box, [])])]},
+                {0: [tuple(requested_cover)]},
+            )
+
+            self.assertEqual(report["changed_pages"], [])
+            with fitz.open(mono) as document:
+                self.assertIn(text, document[0].get_text())
+
     def test_repeated_same_label_is_not_removed(self):
         with tempfile.TemporaryDirectory() as directory:
             source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
@@ -205,6 +385,199 @@ class CoveredTextCleanupTests(unittest.TestCase):
             self.assertEqual(report["skipped_pages"]["0"], "no_safe_candidates")
             with fitz.open(mono) as document:
                 self.assertEqual(document[0].get_text().count("ATM"), 2)
+
+    def test_repeated_source_operator_is_bound_to_the_attested_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _standard_source(source, ["ATM", "ATM"])
+            with fitz.open(source) as document:
+                lines = _text_spans(document[0])
+            _, target_box, _ = lines[0]
+            retained_box = lines[1][1]
+            cover = fitz.Rect(target_box) + (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(cover))
+
+            report = cleanup_covered_source_text(
+                source,
+                mono,
+                {0: [_items_for([lines[0]]), _items_for([lines[1]])]},
+                {0: [tuple(cover)]},
+            )
+
+            self.assertEqual(report["changed_pages"], [0])
+            self.assertEqual(len(report["removed"]), 1)
+            self.assertTrue(
+                fitz.Rect(target_box).contains(fitz.Rect(report["removed"][0]["bbox"]))
+            )
+            with fitz.open(mono) as document:
+                remaining = _text_spans(document[0])
+                self.assertEqual(len(remaining), 1)
+                self.assertEqual(remaining[0][0], "ATM")
+                self.assertTrue(fitz.Rect(remaining[0][1]).intersects(retained_box))
+
+    def test_color_state_between_show_and_position_reset_does_not_block_removal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _custom_font_source(
+                source,
+                "BT /F1 12 Tf 1 0 0 1 50 690 Tm (UniqueLine) Tj 0.5 g 0 G T* ET",
+            )
+            with fitz.open(source) as document:
+                line = _text_spans(document[0])[0]
+            text, box, _ = line
+            cover = fitz.Rect(box) + (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(cover))
+
+            report = cleanup_covered_source_text(
+                source, mono, {0: [_items_for([line])]}, {0: [tuple(cover)]}
+            )
+
+            self.assertEqual(report["changed_pages"], [0])
+            self.assertEqual(len(report["removed"]), 1)
+            with fitz.open(mono) as document:
+                self.assertNotIn(text, document[0].get_text())
+
+    def test_tagged_show_fragments_use_unique_attested_node_geometry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _custom_font_source(
+                source,
+                "BT /F1 12 Tf 1 0 0 1 50 690 Tm (Prefix ) Tj (C) Tj ( C) Tj ( Suffix) Tj T* ET",
+            )
+            with fitz.open(source) as document:
+                line = _text_spans(document[0])[0]
+            text, box, _ = line
+            cover = fitz.Rect(box) + (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(cover))
+            item = _items_for([line])
+            item["source_nodes"] = [
+                {"disposition": "translate", "original": text, "bbox": list(box)}
+            ]
+
+            report = cleanup_covered_source_text(
+                source, mono, {0: [item]}, {0: [tuple(cover)]}
+            )
+
+            self.assertEqual(report["changed_pages"], [0])
+            self.assertEqual(len(report["removed"]), 4)
+            with fitz.open(mono) as document:
+                self.assertNotIn("Prefix", document[0].get_text())
+                self.assertNotIn("Suffix", document[0].get_text())
+
+    def test_renderer_mask_attestation_allows_tagged_source_fragment_without_node_text(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _custom_font_source(
+                source,
+                "BT /F1 12 Tf 1 0 0 1 50 690 Tm (Hidden source fragment) Tj T* ET",
+            )
+            with fitz.open(source) as document:
+                _, box, _ = _text_spans(document[0])[0]
+            cover = box + (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(cover))
+            item = {
+                "source_text": "different frozen row text",
+                "translated_text": "已翻译",
+                "bbox": [0, 0, 10, 10],
+                "lines": [
+                    {
+                        "bbox": list(box),
+                        "spans": [
+                            {"type": "text", "content": "different", "bbox": list(box)}
+                        ],
+                    }
+                ],
+                "inline_math": [{"bbox": list(box)}],
+            }
+
+            strict = cleanup_covered_source_text(
+                source, mono, {0: [item]}, {0: [tuple(cover)]}
+            )
+            self.assertEqual(strict["removed"], [])
+
+            report = cleanup_covered_source_text(
+                source,
+                mono,
+                {0: [item]},
+                {0: [tuple(cover)]},
+                renderer_masks_attested=True,
+            )
+
+            self.assertEqual(report["changed_pages"], [0])
+            self.assertEqual(len(report["removed"]), 1)
+            with fitz.open(mono) as document:
+                self.assertNotIn("Hidden source fragment", document[0].get_text())
+
+    def test_covered_text_in_direct_form_is_removed_without_pixel_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _form_source(
+                source,
+                "BT /F1 12 Tf 1 0 0 1 50 690 Tm (UniqueFormText) Tj T* ET",
+            )
+            with fitz.open(source) as document:
+                line = _text_spans(document[0])[0]
+            text, box, _ = line
+            cover = fitz.Rect(box) + (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(cover))
+            with fitz.open(mono) as document:
+                before = document[0].get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+
+            report = cleanup_covered_source_text(
+                source, mono, {0: [_items_for([line])]}, {0: [tuple(cover)]}
+            )
+
+            self.assertEqual(report["changed_pages"], [0])
+            self.assertEqual(report["removed"][0]["stream"], "/Fm")
+            with fitz.open(mono) as document:
+                page = document[0]
+                self.assertNotIn(text, page.get_text())
+                self.assertEqual(
+                    page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False).samples,
+                    before.samples,
+                )
+
+    def test_root_and_direct_form_candidates_can_be_removed_together(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, mono = Path(directory) / "source.pdf", Path(directory) / "mono.pdf"
+            _form_source(
+                source,
+                "BT /F1 12 Tf 1 0 0 1 50 690 Tm (UniqueFormText) Tj T* ET",
+            )
+            with pikepdf.open(source) as pdf:
+                page = pdf.pages[0]
+                page["/Contents"] = pdf.make_stream(
+                    b"BT /F1 12 Tf 1 0 0 1 50 650 Tm (UniqueRootText) Tj T* ET\n"
+                    b"q /Fm Do Q"
+                )
+                changed = source.with_suffix(".mixed.pdf")
+                pdf.save(changed)
+            changed.replace(source)
+            with fitz.open(source) as document:
+                lines = _text_spans(document[0])
+            self.assertEqual(
+                {line[0] for line in lines}, {"UniqueRootText", "UniqueFormText"}
+            )
+            cover = fitz.Rect(lines[0][1]) | fitz.Rect(lines[1][1])
+            cover += (-2, -2, 2, 2)
+            _append_white_cover(source, mono, tuple(cover))
+
+            report = cleanup_covered_source_text(
+                source,
+                mono,
+                {0: [_items_for([line]) for line in lines]},
+                {0: [tuple(cover)]},
+            )
+
+            self.assertEqual(report["changed_pages"], [0])
+            self.assertEqual(len(report["removed"]), 2)
+            self.assertEqual(
+                {entry["stream"] for entry in report["removed"]}, {0, "/Fm"}
+            )
+            with fitz.open(mono) as document:
+                self.assertEqual(document[0].get_text().strip(), "")
 
     def test_inline_math_on_another_item_blocks_overlapping_line(self):
         with tempfile.TemporaryDirectory() as directory:

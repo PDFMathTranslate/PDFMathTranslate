@@ -34,7 +34,11 @@ from pdf2zh.pdf_optional_content import (
 from pdf2zh.pdf_panel_annotations import restore_side_by_side_notes
 from pdf2zh.pdf_panel_forms import restore_side_by_side_forms
 from pdf2zh.retain_ink import apply_text_fill, source_text_fills
-from pdf2zh.retain_audit import caption_font_floor
+from pdf2zh.retain_audit import (
+    _page_has_large_background_image,
+    _renderer_mask_bbox,
+    caption_font_floor,
+)
 from pdf2zh.retain_paths import work_root
 from pdf2zh.retain_geometry import (
     make_rotation_work_copy,
@@ -1754,12 +1758,17 @@ def main():
     asset_root = root.parent / "formula-assets"
     asset_root.mkdir(parents=True, exist_ok=True)
     render_pages = {}
+    from pdf2zh.retain_citation_text import keep_linked_authors_together
+
     with fitz.open(render_input) as source:
         for index, items in spec["pages"].items():
             page = source[int(index)]
-            render_pages[index] = promote_body_section_labels(
+            page_items = promote_body_section_labels(
                 items, page_width=page.rect.width, page_height=page.rect.height
             )
+            if rotations is None and layer_source is None:
+                page_items = keep_linked_authors_together(page, page_items)
+            render_pages[index] = page_items
             for item in render_pages[index]:
                 for m in item.get("inline_math", []):
                     name = f"math-{index}-{m['token'][1:-1]}"
@@ -1856,22 +1865,32 @@ def main():
     restore_mono_layers(spec["mono"], layer_source, keep_markers=True)
     from pdf2zh.retain_text_cleanup import cleanup_covered_source_text
 
-    covers_by_page = {
-        index: [
-            block["cover_bbox"]
-            for item_id, block in blocks.items()
-            if item_id not in conditions
-        ]
-        for index, blocks in render_blocks.items()
-    }
+    covers_by_page = {}
+    with fitz.open(render_source) as source:
+        for index, blocks in render_blocks.items():
+            image_page = _page_has_large_background_image(source[index])
+            # Redaction expands the requested block before drawing its mask.
+            # Cleanup also checks that the expanded region was painted white.
+            covers_by_page[index] = [
+                _renderer_mask_bbox(block["cover_bbox"], image_page=image_page)
+                for item_id, block in blocks.items()
+                if item_id not in conditions
+            ]
     cleanup_pages = {
         index: [item for item in items if item["item_id"] not in conditions]
         for index, items in render_pages.items()
     }
+    bound_streams = {}
     result["source_text_cleanup"] = cleanup_covered_source_text(
-        render_source, spec["mono"], cleanup_pages, covers_by_page
+        render_source,
+        spec["mono"],
+        cleanup_pages,
+        covers_by_page,
+        renderer_masks_attested=True,
+        bound_streams=bound_streams,
     )
     native_source = layer_source.working if layer_source is not None else spec["source"]
+    forms_restored = False
     if rotations is not None:
         restore_rotation_work_output(
             native_source,
@@ -1880,14 +1899,24 @@ def main():
             work_source=render_input,
             translated_pages=spec.get("selected_pages"),
         )
-    elif not restore_retain_form_page_tree(
-        native_source,
-        spec["mono"],
-        pages=spec.get("selected_pages"),
-    ):
-        restore_retain_links(native_source, spec["mono"])
+    else:
+        forms_restored = restore_retain_form_page_tree(
+            native_source, spec["mono"], pages=spec.get("selected_pages")
+        )
+        if not forms_restored:
+            restore_retain_links(native_source, spec["mono"])
     restore_mono_layers(spec["mono"], layer_source)
     restore_destination_names(spec["source"], spec["mono"])
+    if rotations is None and layer_source is None and not forms_restored:
+        from pdf2zh.retain_citation_links import repair_retain_citations
+
+        result["citation_links"] = repair_retain_citations(
+            native_source,
+            spec["mono"],
+            layer_paths,
+            bound_streams,
+            covers_by_page,
+        )
     (root.parent / "render-result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2, default=str)
     )
