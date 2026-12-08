@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import fitz
 from pikepdf import PdfError
 
+from pdf2zh.babeldoc_citation_links import restore_inline_citation_links
 from pdf2zh.babeldoc_footnotes import restore_footnote_separators
 from pdf2zh.babeldoc_regions import restore_native_regions
 from pdf2zh.babeldoc_resources import restore_moved_graphics_resources
@@ -82,6 +83,21 @@ def source_preserving_pdf_creator(original, *, rotation=None, layers=None):
                 )
                 if separated is not None:
                     state.restored = state.resources.enter_context(separated)
+                translated = state.restored if state.restored is not None else pdf
+                try:
+                    with fitz.open(config.input_file) as source_pdf:
+                        restore_inline_citation_links(
+                            source_pdf,
+                            translated,
+                            (page.page_number for page in state.pages),
+                        )
+                except (
+                    OSError,
+                    RuntimeError,
+                    ValueError,
+                    fitz.mupdf.FzErrorBase,
+                ) as error:
+                    _LOG.debug("Keeping the original citation link geometry: %s", error)
             if rotation or layers:
                 directory = state.resources.enter_context(
                     TemporaryDirectory(prefix="babeldoc-native-")
