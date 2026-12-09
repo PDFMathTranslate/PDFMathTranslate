@@ -1,8 +1,8 @@
 """Preserve PDF appearance and link placement in BabelDOC exports."""
 
+import logging
 from contextlib import ExitStack
 from contextvars import ContextVar
-import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -14,16 +14,16 @@ from pdf2zh.babeldoc_citation_links import restore_inline_citation_links
 from pdf2zh.babeldoc_footnotes import restore_footnote_separators
 from pdf2zh.babeldoc_regions import restore_native_regions
 from pdf2zh.babeldoc_resources import restore_moved_graphics_resources
+from pdf2zh.pdf_dual_export import (
+    finish_alternating_navigation,
+    finish_side_by_side_export,
+)
 from pdf2zh.pdf_geometry import display_panel_with_forms
 from pdf2zh.pdf_optional_content import (
     has_optional_content,
-    merge_panel_layers,
     restore_mono_layers,
 )
 from pdf2zh.pdf_outline import copy_source_outline
-from pdf2zh.pdf_page_boundaries import copy_side_by_side_page_boundaries
-from pdf2zh.pdf_panel_annotations import restore_side_by_side_notes
-from pdf2zh.pdf_panel_forms import restore_side_by_side_forms
 from pdf2zh.retain_geometry import restore_rotation_work_output
 
 _LOG = logging.getLogger(__name__)
@@ -32,7 +32,6 @@ _LOG = logging.getLogger(__name__)
 def source_preserving_pdf_creator(original, *, rotation=None, layers=None):
     """Keep the upstream writer, with a source-preserving final save."""
     from pdf2zh.pdf_navigation import (
-        copy_side_by_side_links,
         copy_source_page_labels,
         interleave_native_pages,
         restore_alternating_goto_positions,
@@ -187,51 +186,20 @@ def source_preserving_pdf_creator(original, *, rotation=None, layers=None):
                 )
                 # show_pdf_page does not copy interactive link annotations.
                 if len(original_pdf) == len(translated_pdf) == len(dual):
-                    copy_side_by_side_page_boundaries(
-                        original_pdf,
-                        translated_pdf,
-                        dual,
-                        translated_first=translation_config.dual_translate_first,
-                        center_vertically=True,
-                    )
-                    copy_side_by_side_links(
-                        original_pdf,
-                        translated_pdf,
-                        dual,
-                        translated_first=translation_config.dual_translate_first,
-                        center_vertically=True,
-                    )
-                    copy_source_page_labels(original_pdf, dual)
-                    copy_source_outline(
-                        original_pdf,
-                        dual,
-                        layout="side_by_side",
-                        translated_first=translation_config.dual_translate_first,
-                        center_vertically=True,
-                    )
-                    layered = merge_panel_layers(dual, original_panel, translated_panel)
-                    if layered is not dual:
+                    try:
+                        restored = finish_side_by_side_export(
+                            original_pdf,
+                            translated_pdf,
+                            dual,
+                            panels=(original_panel, translated_panel),
+                            notes=(original_notes, translated_notes),
+                            forms=(original_forms, translated_forms),
+                            translated_first=translation_config.dual_translate_first,
+                            center_vertically=True,
+                        )
+                    except BaseException:
                         dual.close()
-                        dual = layered
-                    restored = restore_side_by_side_notes(
-                        original_pdf,
-                        translated_pdf,
-                        dual,
-                        (original_notes, translated_notes),
-                        translated_first=translation_config.dual_translate_first,
-                        center_vertically=True,
-                    )
-                    if restored is not dual:
-                        dual.close()
-                        dual = restored
-                    restored = restore_side_by_side_forms(
-                        original_pdf,
-                        translated_pdf,
-                        dual,
-                        (original_forms, translated_forms),
-                        translated_first=translation_config.dual_translate_first,
-                        center_vertically=True,
-                    )
+                        raise
                     if restored is not dual:
                         dual.close()
                         dual = restored
@@ -266,14 +234,12 @@ def source_preserving_pdf_creator(original, *, rotation=None, layers=None):
                             dual,
                             translated_first=translation_config.dual_translate_first,
                         )
-                    copy_source_page_labels(source, dual, alternating=True)
-                    if rotation or native_pairs is not None:
-                        copy_source_outline(
-                            source,
-                            dual,
-                            layout="alternating",
-                            translated_first=translation_config.dual_translate_first,
-                        )
+                    finish_alternating_navigation(
+                        source,
+                        dual,
+                        translated_first=translation_config.dual_translate_first,
+                        restore_outline=bool(rotation) or native_pairs is not None,
+                    )
             return dual
 
     return SourcePreservingPDFCreator

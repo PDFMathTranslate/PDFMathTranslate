@@ -1,17 +1,17 @@
 """Reattach covered RetainPDF citations to the translated PDF text."""
 
+import os
+import shutil
 from collections import defaultdict
 from contextlib import ExitStack
 from dataclasses import dataclass
-import os
 from pathlib import Path
-import shutil
 from tempfile import NamedTemporaryFile
 
 import fitz
 import pikepdf
 
-from pdf2zh.babeldoc_citation_links import (
+from pdf2zh.pdf_citation_links import (
     _author_year_parts,
     _citation_boxes,
     _has_rendered_contrast,
@@ -19,9 +19,12 @@ from pdf2zh.babeldoc_citation_links import (
     _move_link,
     _rectangular_hotspot,
     _text_lines,
+    citation_link_index,
+    native_goto_links,
+    unique_bracketed_target,
 )
-from pdf2zh.pdf_destinations import LocalDestinations
-from pdf2zh.pdf_navigation import _native_link_regions, _rect_signature
+from pdf2zh.pdf_navigation import _rect_signature
+from pdf2zh.retain_citation_text import linked_author_year_pairs
 from pdf2zh.retain_text_cleanup import _first_changed_scale, _glyph_key, _invariant
 
 
@@ -33,21 +36,13 @@ class _Move:
     action: tuple
 
 
-def _link_index(page):
-    destinations = LocalDestinations(page.parent)
-    links = defaultdict(list)
-    for xref, rect, quads in _native_link_regions(page):
-        links[_rect_signature(rect), destinations.link(xref)].append((xref, quads))
-    return links
-
-
 def _bind_links(links, moves):
     bound = []
     for move in moves:
         matching = links.get((_rect_signature(move.old), move.action), ())
         if len(matching) != 1:
             return None
-        ((xref, quads),) = matching
+        ((xref, _, quads),) = matching
         if not _rectangular_hotspot(move.old, quads):
             return None
         bound.append((xref, quads, move))
@@ -55,18 +50,13 @@ def _bind_links(links, moves):
 
 
 def _match_moves(source, mono, overlay, covers):
-    from pdf2zh.retain_citation_text import (
-        _native_goto_links,
-        linked_author_year_pairs,
-    )
-
     # The overlay was captured before compositing. Its text layer contains no
     # hidden source text, even where the old and new citation boxes overlap.
     if source.rotation or mono.rotation or overlay.rotation:
         return []
     if source.rect != mono.rect or source.rect != overlay.rect:
         return []
-    mono_links = _link_index(mono)
+    mono_links = citation_link_index(mono)
     moves = []
     used_mono_xrefs = set()
 
@@ -109,12 +99,12 @@ def _match_moves(source, mono, overlay, covers):
     source_citations = _citation_boxes(_text_lines(source))
     if source_citations:
         overlay_citations = _citation_boxes(_text_lines(overlay))
-        source_goto = _native_goto_links(source)
+        source_goto = native_goto_links(source)
         for key, src_boxes in source_citations.items():
-            if len(src_boxes) != 1 or len(overlay_citations.get(key, ())) != 1:
+            new_box = unique_bracketed_target(key, source_citations, overlay_citations)
+            if new_box is None:
                 continue
             src_box = src_boxes[0]
-            new_box = overlay_citations[key][0]
             if not any(fitz.Rect(cover).contains(src_box) for cover in covers):
                 continue
             matching = [
@@ -381,7 +371,7 @@ def repair_retain_citations(source_path, mono_path, overlays, source_streams, co
                         shutil.copyfile(mono_path, staged)
                     with fitz.open(staged) as candidate:
                         page = candidate[index]
-                        bound = _bind_links(_link_index(page), moves)
+                        bound = _bind_links(citation_link_index(page), moves)
                         if not bound or not all(
                             _move_link(page, xref, move.old, move.new, quads)
                             for xref, quads, move in bound

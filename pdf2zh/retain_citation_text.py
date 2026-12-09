@@ -1,30 +1,19 @@
 """Keep linked author-year citations together in RetainPDF render text."""
 
-from collections import Counter
 import re
+from collections import Counter
 from typing import Any, Mapping, Sequence
 
 import fitz
 
-from pdf2zh.babeldoc_citation_links import (
+from pdf2zh.pdf_citation_links import (
     _AUTHOR_YEAR,
     _author_year_key,
     _author_year_parts,
     _matches_hotspot,
     _text_lines,
 )
-from pdf2zh.pdf_destinations import LocalDestinations
-from pdf2zh.pdf_navigation import _native_link_regions
-
-_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
-
-
-def _native_rect(document, xref):
-    kind, value = document.xref_get_key(xref, "Rect")
-    if kind != "array":
-        return None
-    coordinates = tuple(float(number) for number in _NUMBER.findall(value))
-    return coordinates if len(coordinates) == 4 else None
+from pdf2zh.pdf_citation_links import native_goto_links as _native_goto_links
 
 
 def _author_year_citation(match):
@@ -42,26 +31,6 @@ def _wrapped(author, year):
     author, year = fitz.Rect(author), fitz.Rect(year)
     vertical_overlap = min(author.y1, year.y1) - max(author.y0, year.y0)
     return vertical_overlap < 0.5 * min(author.height, year.height)
-
-
-def _native_goto_links(page):
-    destinations = LocalDestinations(page.parent)
-    links = []
-    for xref, annotation_rect, quads in _native_link_regions(page):
-        action = destinations.link(xref)
-        native_rect = _native_rect(page.parent, xref)
-        if action is None or action[0] != "GoTo" or native_rect is None:
-            continue
-        links.append(
-            {
-                "xref": xref,
-                "annotation_rect": fitz.Rect(annotation_rect),
-                "native_rect": native_rect,
-                "quads": quads,
-                "action": action,
-            }
-        )
-    return links
 
 
 def linked_author_year_pairs(page, *, wrapped_only=False):

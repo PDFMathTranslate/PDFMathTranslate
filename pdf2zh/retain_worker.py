@@ -16,23 +16,22 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pdf2zh.pdf_destinations import restore_destination_names
+from pdf2zh.pdf_dual_export import (
+    finish_alternating_navigation,
+    finish_side_by_side_export,
+)
 from pdf2zh.pdf_geometry import display_panel_with_forms
 from pdf2zh.pdf_navigation import (
-    copy_side_by_side_links,
     copy_source_page_labels,
     insert_alternating_pdf_pages,
     interleave_native_pages,
 )
 from pdf2zh.pdf_outline import copy_source_outline
-from pdf2zh.pdf_page_boundaries import copy_side_by_side_page_boundaries
 from pdf2zh.pdf_optional_content import (
     has_optional_content,
-    merge_panel_layers,
     prepare_layer_source,
     restore_mono_layers,
 )
-from pdf2zh.pdf_panel_annotations import restore_side_by_side_notes
-from pdf2zh.pdf_panel_forms import restore_side_by_side_forms
 from pdf2zh.retain_ink import apply_text_fill, source_text_fills
 from pdf2zh.retain_audit import (
     _page_has_large_background_image,
@@ -1947,7 +1946,11 @@ def main():
         (root.parent / "render-quality.json").write_text(
             json.dumps(quality, ensure_ascii=False, indent=2)
         )
-    # Both layout options use the exact mono pages, so no second translation occurs.
+    _write_dual_pdf(spec)
+
+
+def _write_dual_pdf(spec):
+    """Compose both bilingual layouts from the exact rendered mono pages."""
     with (
         fitz.open(spec["source"]) as source,
         fitz.open(spec["mono"]) as mono,
@@ -1964,9 +1967,11 @@ def main():
         dual = display_resources.enter_context(
             native_pairs if native_pairs is not None else fitz.open()
         )
-        if alternating and native_pairs is None:
-            insert_alternating_pdf_pages(source, mono, dual)
-        elif not alternating:
+        if alternating:
+            if native_pairs is None:
+                insert_alternating_pdf_pages(source, mono, dual)
+            finish_alternating_navigation(source, dual)
+        else:
             display_source, source_notes, source_forms = display_panel_with_forms(
                 source, display_resources
             )
@@ -1988,26 +1993,13 @@ def main():
                         display_mono,
                         i,
                     )
-            copy_side_by_side_page_boundaries(source, mono, dual)
-            # show_pdf_page copies page appearance, not link annotations. Add
-            # supported links only after every composite page exists so local
-            # GOTO destinations can point to their final page indices.
-            copy_side_by_side_links(source, mono, dual)
-        copy_source_page_labels(source, dual, alternating=alternating)
-        copy_source_outline(
-            source, dual, layout="alternating" if alternating else "side_by_side"
-        )
-        if not alternating:
-            layered = merge_panel_layers(dual, display_source, display_mono)
-            if layered is not dual:
-                dual = display_resources.enter_context(layered)
-            restored = restore_side_by_side_notes(
-                source, mono, dual, (source_notes, mono_notes)
-            )
-            if restored is not dual:
-                dual = display_resources.enter_context(restored)
-            restored = restore_side_by_side_forms(
-                source, mono, dual, (source_forms, mono_forms)
+            restored = finish_side_by_side_export(
+                source,
+                mono,
+                dual,
+                panels=(display_source, display_mono),
+                notes=(source_notes, mono_notes),
+                forms=(source_forms, mono_forms),
             )
             if restored is not dual:
                 dual = display_resources.enter_context(restored)
