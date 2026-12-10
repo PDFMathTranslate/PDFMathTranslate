@@ -9,6 +9,11 @@ import fitz
 import pikepdf
 
 from pdf2zh.pdf_destinations import native_to_display
+from pdf2zh.pdf_geometry import (
+    matches_sheet_size,
+    side_by_side_offset,
+    side_by_side_size,
+)
 
 _NO_ROTATE = 16
 _NOT_ON_SCREEN = 1 | 2 | 32
@@ -194,16 +199,11 @@ def _restore_panel(pdf, input_pdf, notes, view, other, dual, *, left, center):
         panel = view[index].rect
         neighbor = other[index].rect
         output = dual[index]
-        width, height = panel.width + neighbor.width, max(panel.height, neighbor.height)
-        if (
-            output.rotation
-            or abs(output.rect.width - width) > _GEOMETRY_TOLERANCE
-            or abs(output.rect.height - height) > _GEOMETRY_TOLERANCE
-        ):
+        width, height = side_by_side_size(panel, neighbor)
+        if not matches_sheet_size(output, width, height, tolerance=_GEOMETRY_TOLERANCE):
             raise ValueError("side-by-side page does not match its source panels")
-        offset = (
-            0 if left else neighbor.width,
-            (height - panel.height) / 2 if center else 0,
+        offset = side_by_side_offset(
+            panel, height, preceding_width=0 if left else neighbor.width, center=center
         )
         to_native = ~native_to_display(output)
         page = pdf.pages[index].obj

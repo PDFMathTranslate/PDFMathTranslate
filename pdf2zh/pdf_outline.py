@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pdf2zh.pdf_destinations import LocalDestinations, map_destination
+from pdf2zh.pdf_geometry import side_by_side_offset
 
 
 def _map_page(page_index, layout, target_count, *, translated_first=False):
@@ -97,17 +98,17 @@ def copy_source_outline(
             page_number = mapped + 1
             if layout in {"side_by_side", "dual"} and suffix:
                 source_page, target_page = source[page_index], target[mapped]
-                offset_x = (
-                    max(0.0, target_page.rect.width - source_page.rect.width)
-                    if translated_first
-                    else 0.0
+                source_rect, target_rect = source_page.rect, target_page.rect
+                offset = side_by_side_offset(
+                    source_rect,
+                    target_rect.height,
+                    preceding_width=(
+                        max(0.0, target_rect.width - source_rect.width)
+                        if translated_first
+                        else 0
+                    ),
+                    center=center_vertically,
                 )
-                offset_y = (
-                    max(0.0, (target_page.rect.height - source_page.rect.height) / 2)
-                    if center_vertically
-                    else 0.0
-                )
-                offset = (offset_x, offset_y)
                 suffix = map_destination(suffix, source_page, target_page, offset)
 
         details = entry[3] if len(entry) > 3 and isinstance(entry[3], dict) else {}

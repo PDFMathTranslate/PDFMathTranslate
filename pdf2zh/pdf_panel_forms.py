@@ -9,6 +9,11 @@ import fitz
 import pikepdf
 
 from pdf2zh.pdf_destinations import native_to_display
+from pdf2zh.pdf_geometry import (
+    matches_sheet_size,
+    side_by_side_offset,
+    side_by_side_size,
+)
 
 _GEOMETRY_TOLERANCE = 0.01
 _WIDGET_FLAGS_UNSUPPORTED = 8 | 16
@@ -371,21 +376,6 @@ def _copy_form_tree(output, source, *, imported_names, output_form, source_prefi
     return widget_map
 
 
-def _panel_offset(page_index, view, other, *, left, center):
-    panel = view[page_index].rect
-    neighbor = other[page_index].rect
-    output_width = panel.width + neighbor.width
-    output_height = max(panel.height, neighbor.height)
-    return (
-        (
-            0 if left else neighbor.width,
-            (output_height - panel.height) / 2 if center else 0,
-        ),
-        output_width,
-        output_height,
-    )
-
-
 def _clone_appearance_stream(output, stream, transform):
     copied = output.make_stream(stream.read_bytes())
     for key, value in stream.items():
@@ -462,22 +452,21 @@ def _restore_plan(
         source_prefix=source_prefix,
     )
     for page_index, widgets in plan.pages.items():
-        offset, width, height = _panel_offset(
-            page_index, view, other, left=left, center=center
-        )
+        source_page = view[page_index]
+        panel, neighbor = source_page.rect, other[page_index].rect
+        width, height = side_by_side_size(panel, neighbor)
         output_page = output.pages[page_index].obj
         output_fit_page = dual[page_index]
-        if (
-            output_fit_page.rotation
-            or abs(output_fit_page.rect.width - width) > _GEOMETRY_TOLERANCE
-            or abs(output_fit_page.rect.height - height) > _GEOMETRY_TOLERANCE
+        if not matches_sheet_size(
+            output_fit_page, width, height, tolerance=_GEOMETRY_TOLERANCE
         ):
             raise ValueError("side-by-side page does not match its form panels")
+        x, y = side_by_side_offset(
+            panel, height, preceding_width=0 if left else neighbor.width, center=center
+        )
         to_native = ~native_to_display(output_fit_page)
         transform = (
-            native_to_display(view[page_index])
-            * fitz.Matrix(1, 0, 0, 1, offset[0], offset[1])
-            * to_native
+            native_to_display(source_page) * fitz.Matrix(1, 0, 0, 1, x, y) * to_native
         )
         annotations = list(output_page.get("/Annots", ()))
         for record in widgets:
@@ -489,7 +478,7 @@ def _restore_plan(
             widget.Rect = pikepdf.Array(tuple(float(value) for value in native_rect))
             widget.P = output_page
             _clone_appearance_dictionary(output, widget, transform)
-            _update_widget_rotation(widget, view[page_index])
+            _update_widget_rotation(widget, source_page)
             annotations.append(widget)
         if annotations:
             output_page.Annots = pikepdf.Array(annotations)

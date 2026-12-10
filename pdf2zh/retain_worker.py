@@ -20,7 +20,7 @@ from pdf2zh.pdf_dual_export import (
     finish_alternating_navigation,
     finish_side_by_side_export,
 )
-from pdf2zh.pdf_geometry import display_panel_with_forms
+from pdf2zh.pdf_geometry import display_panel_with_forms, side_by_side_size
 from pdf2zh.pdf_navigation import (
     copy_source_page_labels,
     insert_alternating_pdf_pages,
@@ -1980,16 +1980,15 @@ def _write_dual_pdf(spec):
             )
             for i in range(len(source)):
                 a, b = source[i].rect, mono[i].rect
-                page = dual.new_page(
-                    width=a.width + b.width, height=max(a.height, b.height)
-                )
+                width, height = side_by_side_size(a, b)
+                page = dual.new_page(width=width, height=height)
                 if display_source[i].get_contents():
                     page.show_pdf_page(
                         fitz.Rect(0, 0, a.width, a.height), display_source, i
                     )
                 if display_mono[i].get_contents():
                     page.show_pdf_page(
-                        fitz.Rect(a.width, 0, a.width + b.width, b.height),
+                        fitz.Rect(a.width, 0, width, b.height),
                         display_mono,
                         i,
                     )

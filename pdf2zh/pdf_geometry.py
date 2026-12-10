@@ -15,6 +15,38 @@ from pdf2zh.pdf_optional_content import (
 _LOG = logging.getLogger(__name__)
 
 
+def side_by_side_size(first, second):
+    """Return the sheet size for two displayed page rectangles."""
+    return first.width + second.width, max(first.height, second.height)
+
+
+def side_by_side_offset(panel, sheet_height, *, preceding_width=0, center=False):
+    """Place a displayed page after the preceding panel, in sheet coordinates."""
+    return preceding_width, max(0.0, (sheet_height - panel.height) / 2) if center else 0
+
+
+def side_by_side_offsets(
+    source, mono, sheet_height, *, translated_first=False, center=False
+):
+    """Return the panel origins in source, translation order."""
+    source_x, mono_x = (mono.width, 0) if translated_first else (0, source.width)
+    return (
+        side_by_side_offset(
+            source, sheet_height, preceding_width=source_x, center=center
+        ),
+        side_by_side_offset(mono, sheet_height, preceding_width=mono_x, center=center),
+    )
+
+
+def matches_sheet_size(sheet, width, height, *, tolerance):
+    rect = sheet.rect
+    return (
+        not sheet.rotation
+        and abs(rect.width - width) <= tolerance
+        and abs(rect.height - height) <= tolerance
+    )
+
+
 def normalize_page_to_display(page):
     """Bake one page's rotation into its content, retaining the displayed crop."""
     if not page.rotation:

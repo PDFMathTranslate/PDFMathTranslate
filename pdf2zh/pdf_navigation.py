@@ -15,6 +15,7 @@ from pdf2zh.pdf_destinations import (
     native_to_display,
     pdf_number,
 )
+from pdf2zh.pdf_geometry import side_by_side_offsets
 from pdf2zh.pdf_link_geometry import place_quads, read_quads
 
 _MAIL_LOCAL_PART = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~%-]+$")
@@ -325,89 +326,43 @@ def copy_side_by_side_links(
             "side-by-side links require matching source, mono, and dual page counts"
         )
 
-    source_sizes = [
-        (float(source[index].rect.width), float(source[index].rect.height))
-        for index in range(page_count)
+    views = [
+        (original.rect, translated.rect) for original, translated in zip(source, mono)
     ]
-    mono_sizes = [
-        (float(mono[index].rect.width), float(mono[index].rect.height))
-        for index in range(page_count)
-    ]
-
     source_destinations = []
     mono_destinations = []
-    for target_index, (
-        (target_source_width, target_source_height),
-        (target_mono_width, target_mono_height),
-    ) in enumerate(zip(source_sizes, mono_sizes)):
-        target_height = float(dual[target_index].rect.height)
-        source_y = (
-            max(0.0, (target_height - target_source_height) / 2)
-            if center_vertically
-            else 0.0
+    for (original, translated), sheet in zip(views, dual):
+        original_offset, translated_offset = side_by_side_offsets(
+            original,
+            translated,
+            sheet.rect.height,
+            translated_first=translated_first,
+            center=center_vertically,
         )
-        mono_y = (
-            max(0.0, (target_height - target_mono_height) / 2)
-            if center_vertically
-            else 0.0
-        )
-        if translated_first:
-            source_destinations.append((target_mono_width, source_y))
-            mono_destinations.append((0.0, mono_y))
-        else:
-            source_destinations.append((0.0, source_y))
-            mono_destinations.append((target_source_width, mono_y))
+        source_destinations.append(original_offset)
+        mono_destinations.append(translated_offset)
 
     native_source = LocalDestinations(source)
     native_mono = LocalDestinations(mono)
     native_dual = LocalDestinations(dual)
-    for index in range(page_count):
-        dual_page = dual[index]
-        dual_rect = dual_page.rect
-        source_width, source_height = source_sizes[index]
-        mono_width, mono_height = mono_sizes[index]
-        source_x, source_y = source_destinations[index]
-        mono_x, mono_y = mono_destinations[index]
-
-        source_panel = (
-            fitz.Rect(
-                source_x,
-                source_y,
-                source_x + source_width,
-                source_y + source_height,
+    for index, (dual_page, (original, translated)) in enumerate(zip(dual, views)):
+        sheet = dual_page.rect
+        for document, view, offsets, native in (
+            (source, original, source_destinations, native_source),
+            (mono, translated, mono_destinations, native_mono),
+        ):
+            x, y = offsets[index]
+            panel = fitz.Rect(x, y, x + view.width, y + view.height) & sheet
+            _copy_panel_links(
+                document[index],
+                dual_page,
+                panel,
+                x,
+                y,
+                offsets,
+                source_destinations=native,
+                target_destinations=native_dual,
             )
-            & dual_rect
-        )
-        mono_panel = (
-            fitz.Rect(
-                mono_x,
-                mono_y,
-                mono_x + mono_width,
-                mono_y + mono_height,
-            )
-            & dual_rect
-        )
-
-        _copy_panel_links(
-            source[index],
-            dual_page,
-            source_panel,
-            source_x,
-            source_y,
-            source_destinations,
-            source_destinations=native_source,
-            target_destinations=native_dual,
-        )
-        _copy_panel_links(
-            mono[index],
-            dual_page,
-            mono_panel,
-            mono_x,
-            mono_y,
-            mono_destinations,
-            source_destinations=native_mono,
-            target_destinations=native_dual,
-        )
 
 
 def insert_alternating_pdf_pages(source, mono, dual):
