@@ -134,6 +134,13 @@ def _matches_hotspot(token, hotspot):
     )
 
 
+def unique_hotspot_link(marker, links, bounds):
+    """Return the sole overlapping link, stopping once a second one is found."""
+    matches = (link for link in links if _matches_hotspot(marker, bounds(link)))
+    first = next(matches, None)
+    return first if first is not None and next(matches, None) is None else None
+
+
 def _has_rendered_contrast(page, box):
     # A paint operation can still be invisible on the final page, for example
     # white text on a white background. Don't attach a new hotspot to it.

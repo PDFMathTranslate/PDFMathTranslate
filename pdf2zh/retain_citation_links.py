@@ -5,6 +5,7 @@ import shutil
 from collections import defaultdict
 from contextlib import ExitStack
 from dataclasses import dataclass
+from operator import itemgetter
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -15,17 +16,22 @@ from pdf2zh.pdf_citation_links import (
     _author_year_parts,
     _citation_boxes,
     _has_rendered_contrast,
-    _matches_hotspot,
     _move_link,
     _rectangular_hotspot,
     _text_lines,
     citation_link_index,
     native_goto_links,
     unique_bracketed_target,
+    unique_hotspot_link,
 )
 from pdf2zh.pdf_navigation import _rect_signature
-from pdf2zh.retain_citation_text import linked_author_year_pairs
-from pdf2zh.retain_text_cleanup import _first_changed_scale, _glyph_key, _invariant
+from pdf2zh.retain_citation_text import match_linked_author_year_pairs
+from pdf2zh.retain_text_cleanup import (
+    _contains,
+    _first_changed_scale,
+    _glyph_key,
+    _invariant,
+)
 
 
 @dataclass(frozen=True)
@@ -57,12 +63,23 @@ def _match_moves(source, mono, overlay, covers):
     if source.rect != mono.rect or source.rect != overlay.rect:
         return []
     mono_links = citation_link_index(mono)
+    if not mono_links:
+        return []
+    source_goto = native_goto_links(source)
+    if not source_goto:
+        return []
+
+    source_lines = _text_lines(source)
+    linked = match_linked_author_year_pairs(source_lines, source_goto)
+    source_citations = _citation_boxes(source_lines)
+    if not (linked or source_citations):
+        return []
+    overlay_lines = _text_lines(overlay)
     moves = []
     used_mono_xrefs = set()
 
-    linked = linked_author_year_pairs(source)
     if linked:
-        translated = _author_year_parts(_text_lines(overlay))
+        translated = _author_year_parts(overlay_lines)
         for key, pair in linked.items():
             parts = ("author", "year")
             if len(translated.get(key, ())) != 1:
@@ -96,10 +113,9 @@ def _match_moves(source, mono, overlay, covers):
                     moves.extend(group)
                     used_mono_xrefs.update(xref for xref, _, _ in bound)
 
-    source_citations = _citation_boxes(_text_lines(source))
     if source_citations:
-        overlay_citations = _citation_boxes(_text_lines(overlay))
-        source_goto = native_goto_links(source)
+        overlay_citations = _citation_boxes(overlay_lines)
+        bounds = itemgetter("annotation_rect")
         for key, src_boxes in source_citations.items():
             new_box = unique_bracketed_target(key, source_citations, overlay_citations)
             if new_box is None:
@@ -107,14 +123,9 @@ def _match_moves(source, mono, overlay, covers):
             src_box = src_boxes[0]
             if not any(fitz.Rect(cover).contains(src_box) for cover in covers):
                 continue
-            matching = [
-                link
-                for link in source_goto
-                if _matches_hotspot(src_box, link["annotation_rect"])
-            ]
-            if len(matching) != 1:
+            link = unique_hotspot_link(src_box, source_goto, bounds)
+            if link is None:
                 continue
-            link = matching[0]
             if not _rectangular_hotspot(link["annotation_rect"], link["quads"]):
                 continue
             if not overlay.rect.contains(new_box) or not _has_rendered_contrast(
@@ -130,9 +141,8 @@ def _match_moves(source, mono, overlay, covers):
     return moves
 
 
-def _covered_by_white_drawings(page, rect):
-    rect = fitz.Rect(rect)
-    for drawing in page.get_drawings():
+def _covered_by_white_drawings(drawings, rect):
+    for drawing in drawings:
         fill = drawing.get("fill")
         items = drawing.get("items", ())
         color = drawing.get("color")
@@ -152,13 +162,7 @@ def _covered_by_white_drawings(page, rect):
         ):
             continue
         box = fitz.Rect(drawing.get("rect"))
-        if (
-            not box.is_empty
-            and box.x0 - 0.02 <= rect.x0
-            and box.y0 - 0.02 <= rect.y0
-            and box.x1 + 0.02 >= rect.x1
-            and box.y1 + 0.02 >= rect.y1
-        ):
+        if not box.is_empty and _contains(box, rect, tolerance_pt=0.02):
             return True
     return False
 
@@ -233,7 +237,8 @@ def _strip_source_glyphs(document, index, source_page, stream_indexes, moves):
         # Inset the logical word boxes so an adjacent punctuation glyph touching
         # the boundary is not removed as part of the author, year, or marker.
         source_glyphs = _ordered_glyphs(source_page)
-        pending_rects = []
+        drawings = None
+        pending = []
         for move in moves:
             rect = move.source_text + (0.03, 0.25, -0.03, -0.25)
             original = [g for g in source_glyphs if rect.intersects(fitz.Rect(g[-1]))]
@@ -241,15 +246,18 @@ def _strip_source_glyphs(document, index, source_page, stream_indexes, moves):
                 return None
             current = [g for g in glyphs if rect.intersects(fitz.Rect(g[-1]))]
             if not current:
-                if not _covered_by_white_drawings(document[index], move.source_text):
+                if drawings is None:
+                    drawings = document[index].get_drawings()
+                if not _covered_by_white_drawings(drawings, move.source_text):
                     return None
                 continue
             if not _same_surviving_glyphs(original, current):
                 return None
-            pending_rects.append(rect)
-        if not pending_rects:
+            pending.append((rect, current))
+        if not pending:
             return {}
         if len(stream_indexes) == 1:
+            pending_rects = [rect for rect, _ in pending]
             expected = [
                 glyph
                 for glyph in glyphs
@@ -283,8 +291,7 @@ def _strip_source_glyphs(document, index, source_page, stream_indexes, moves):
                 single_glyphs[si] = _ordered_glyphs(spage)
 
         rects_by_stream = defaultdict(list)
-        for rect in pending_rects:
-            combined_hits = [g for g in glyphs if rect.intersects(fitz.Rect(g[-1]))]
+        for rect, combined_hits in pending:
             owners = [
                 si
                 for si in stream_indexes

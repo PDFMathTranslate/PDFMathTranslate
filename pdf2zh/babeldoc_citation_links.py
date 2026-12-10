@@ -86,6 +86,15 @@ def restore_inline_citation_links(source, translated, page_numbers):
                 links[(bounds, action)] += 1
         if not links:
             continue
+        candidates = {
+            signature: annotations[0]
+            for signature, annotations in citation_link_index(
+                rendered, translated_actions
+            ).items()
+            if links[signature] == len(annotations) == 1
+        }
+        if not candidates:
+            continue
 
         source_lines = _text_lines(original)
         translated_lines = _text_lines(rendered)
@@ -121,14 +130,10 @@ def restore_inline_citation_links(source, translated, page_numbers):
                 source_author_year_actions[key] = None
         translated_keys = _citation_boxes(translated_lines)
         translated_author_years = _author_year_parts(translated_lines)
-        candidates = citation_link_index(rendered, translated_actions)
         aliases = []
         moved_anchors = []
-        for signature, annotations in candidates.items():
-            if links[signature] != 1 or len(annotations) != 1:
-                continue
+        for signature, (xref, rect, quads) in candidates.items():
             _, action = signature
-            ((xref, rect, quads),) = annotations
             matches = [
                 (("bracket", key), box)
                 for key, boxes in source_keys.items()

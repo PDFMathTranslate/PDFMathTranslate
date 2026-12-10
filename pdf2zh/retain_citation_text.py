@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from operator import itemgetter
 from typing import Any, Mapping, Sequence
 
 import fitz
@@ -10,8 +11,8 @@ from pdf2zh.pdf_citation_links import (
     _AUTHOR_YEAR,
     _author_year_key,
     _author_year_parts,
-    _matches_hotspot,
     _text_lines,
+    unique_hotspot_link,
 )
 from pdf2zh.pdf_citation_links import native_goto_links as _native_goto_links
 
@@ -47,8 +48,17 @@ def linked_author_year_pairs(page, *, wrapped_only=False):
     shared author/year annotations, and different or non-GoTo actions are
     omitted. This keeps callers from moving a hotspot on lexical evidence alone.
     """
-    occurrences = _author_year_parts(_text_lines(page), wrapped_only=wrapped_only)
     links = _native_goto_links(page)
+    if not links:
+        return {}
+    return match_linked_author_year_pairs(
+        _text_lines(page), links, wrapped_only=wrapped_only
+    )
+
+
+def match_linked_author_year_pairs(lines, links, *, wrapped_only=False):
+    occurrences = _author_year_parts(lines, wrapped_only=wrapped_only)
+    bounds = itemgetter("annotation_rect")
     result = {}
 
     for key, matches in occurrences.items():
@@ -57,19 +67,10 @@ def linked_author_year_pairs(page, *, wrapped_only=False):
         occurrence = matches[0]
         author_glyph = fitz.Rect(occurrence["author"])
         year_glyph = fitz.Rect(occurrence["year"])
-        author_links = [
-            link
-            for link in links
-            if _matches_hotspot(author_glyph, link["annotation_rect"])
-        ]
-        year_links = [
-            link
-            for link in links
-            if _matches_hotspot(year_glyph, link["annotation_rect"])
-        ]
-        if len(author_links) != 1 or len(year_links) != 1:
+        author_link = unique_hotspot_link(author_glyph, links, bounds)
+        year_link = unique_hotspot_link(year_glyph, links, bounds)
+        if author_link is None or year_link is None:
             continue
-        author_link, year_link = author_links[0], year_links[0]
         if (
             author_link["xref"] == year_link["xref"]
             or author_link["action"] != year_link["action"]
