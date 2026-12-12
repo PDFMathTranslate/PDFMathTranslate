@@ -28,6 +28,7 @@ class TranslateRequest:
     ignore_cache: bool = False
     compatible: bool = False
     ultrafast: bool = False
+    term_library: Any = None
 
     def __post_init__(self):
         if self.thread is None:
