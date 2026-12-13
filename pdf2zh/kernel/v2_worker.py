@@ -71,6 +71,26 @@ async def run_translation(cli_args: list[str]) -> dict:
 
                 elif event_type == "finish":
                     tr = event.get("translate_result")
+                    # pdf2zh_next reports token usage on the finish event
+                    # ({"main": {...}, "term": {...}}) and/or via
+                    # total_valid_* attributes on the result object.
+                    prompt_tokens = 0
+                    completion_tokens = 0
+                    total_tokens = 0
+                    cache_hit_prompt_tokens = 0
+                    for part in (event.get("token_usage") or {}).values():
+                        if not isinstance(part, dict):
+                            continue
+                        prompt_tokens += int(part.get("prompt", 0) or 0)
+                        completion_tokens += int(part.get("completion", 0) or 0)
+                        total_tokens += int(part.get("total", 0) or 0)
+                        cache_hit_prompt_tokens += int(
+                            part.get("cache_hit_prompt", 0) or 0
+                        )
+                    if tr is not None and not total_tokens:
+                        total_tokens = int(
+                            getattr(tr, "total_valid_text_token_count", 0) or 0
+                        )
                     result = {
                         "mono_pdf": (
                             str(tr.mono_pdf_path) if tr and tr.mono_pdf_path else None
@@ -79,6 +99,15 @@ async def run_translation(cli_args: list[str]) -> dict:
                             str(tr.dual_pdf_path) if tr and tr.dual_pdf_path else None
                         ),
                         "time_cost": tr.total_seconds if tr else 0.0,
+                        "prompt_tokens": prompt_tokens,
+                        "completion_tokens": completion_tokens,
+                        "total_tokens": total_tokens,
+                        "cache_hit_prompt_tokens": cache_hit_prompt_tokens,
+                        "source_chars": int(
+                            getattr(tr, "total_valid_character_count", 0) or 0
+                        )
+                        if tr is not None
+                        else 0,
                     }
                     results.append(result)
 

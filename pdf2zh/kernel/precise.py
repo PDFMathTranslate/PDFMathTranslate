@@ -184,6 +184,10 @@ class PreciseKernel:
         except json.JSONDecodeError:
             raise RuntimeError(f"Invalid JSON from worker: {stdout[:200]}")
 
+        return self._results_from_data(result_data)
+
+    @staticmethod
+    def _results_from_data(result_data: dict) -> list[TranslateResult]:
         results = []
         for r in result_data.get("results", []):
             results.append(
@@ -191,6 +195,14 @@ class PreciseKernel:
                     mono_pdf=Path(r["mono_pdf"]) if r.get("mono_pdf") else None,
                     dual_pdf=Path(r["dual_pdf"]) if r.get("dual_pdf") else None,
                     time_cost=result_data.get("time_cost", 0.0),
+                    prompt_tokens=int(r.get("prompt_tokens", 0) or 0),
+                    completion_tokens=int(r.get("completion_tokens", 0) or 0),
+                    total_tokens=int(r.get("total_tokens", 0) or 0),
+                    cache_hit_prompt_tokens=int(
+                        r.get("cache_hit_prompt_tokens", 0) or 0
+                    ),
+                    source_chars=int(r.get("source_chars", 0) or 0),
+                    translated_chars=int(r.get("translated_chars", 0) or 0),
                 )
             )
         return results
@@ -231,16 +243,7 @@ class PreciseKernel:
         except json.JSONDecodeError:
             raise RuntimeError(f"Invalid JSON from worker: {stdout[:200]}")
 
-        results = []
-        for r in result_data.get("results", []):
-            results.append(
-                TranslateResult(
-                    mono_pdf=Path(r["mono_pdf"]) if r.get("mono_pdf") else None,
-                    dual_pdf=Path(r["dual_pdf"]) if r.get("dual_pdf") else None,
-                    time_cost=result_data.get("time_cost", 0.0),
-                )
-            )
-        return results
+        return self._results_from_data(result_data)
 
 
 def setup_precise_cli() -> None:

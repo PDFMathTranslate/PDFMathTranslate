@@ -34,6 +34,27 @@ with open('example.pdf', 'rb') as f:
     (stream_mono, stream_dual) = translate_stream(stream=f.read(), **params)
 ```
 
+Token consumption and character statistics after translation:
+```python
+from pdf2zh.usage import TranslationStats
+
+stats = TranslationStats()
+translate(files=['example.pdf'], usage_stats=stats, **params)
+print(stats.to_dict())
+# {'prompt_tokens': ..., 'completion_tokens': ..., 'total_tokens': ...,
+#  'cache_hit_prompt_tokens': ..., 'source_chars': ..., 'translated_chars': ...,
+#  'requests': ..., 'cache_hits': ...}
+```
+
+Pass a `list` as `usage_stats` to `translate()` instead to receive one
+`TranslationStats` per input file, in order. Token counts are the exact
+values reported by the translation backend (for example the OpenAI
+`usage` fields); backends that do not report usage keep them at 0 while
+still counting characters. The same totals are logged by the CLI and are
+available on `TranslateResult` (`total_tokens`, `prompt_tokens`,
+`completion_tokens`, `source_chars`, `translated_chars`) when using the
+kernel API in `pdf2zh.kernel.protocol`.
+
 [⬆️ Back to top](#toc)
 
 ---
