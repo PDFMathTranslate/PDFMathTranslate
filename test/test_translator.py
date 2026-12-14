@@ -11,6 +11,7 @@ from pdf2zh.translator import (
     GoogleTranslator,
     OllamaTranslator,
     OpenAIlikedTranslator,
+    TencentTranslator,
 )
 
 # Since it is necessary to test whether the functionality meets the expected requirements,
@@ -244,6 +245,25 @@ class TestOllamaTranslator(unittest.TestCase):
         self.assertEqual(
             excepted_not_retain_cot_content, only_removed_cot_content.strip()
         )
+
+
+class TestTencentTranslator(unittest.TestCase):
+    def setUp(self):
+        self.test_db = cache.init_test_db()
+
+    def tearDown(self):
+        cache.clean_test_db(self.test_db)
+
+    def test_initialization(self):
+        envs = {
+            "TENCENTCLOUD_SECRET_ID": "id",
+            "TENCENTCLOUD_SECRET_KEY": "key",
+        }
+        with mock.patch("pdf2zh.translator.TmtClient"):
+            translator = TencentTranslator(
+                "en", "zh", "tencent", envs=envs, ignore_cache=True
+            )
+        self.assertTrue(translator.ignore_cache)
 
 
 if __name__ == "__main__":
