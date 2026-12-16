@@ -428,15 +428,6 @@ def yadt_main(parsed_args) -> int:
     service_model = param[1] if len(param) > 1 else None
 
     envs = {}
-    prompt = []
-
-    if parsed_args.prompt:
-        try:
-            with open(parsed_args.prompt, "r", encoding="utf-8") as file:
-                content = file.read()
-            prompt = Template(content)
-        except Exception:
-            raise ValueError("prompt error.")
 
     from pdf2zh.translator import (
         AzureOpenAITranslator,
@@ -495,7 +486,7 @@ def yadt_main(parsed_args) -> int:
                 lang_out,
                 service_model,
                 envs=envs,
-                prompt=prompt,
+                prompt=parsed_args.prompt,
                 ignore_cache=ignore_cache,
             )
             break
