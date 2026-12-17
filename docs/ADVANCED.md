@@ -304,7 +304,7 @@ By default, the config file is saved in the `~/.config/PDFMathTranslate/config.j
 
 <h3 id="font-subset">Fonts subsetting</h3>
 
-By default, PDFMathTranslate uses fonts subsetting to decrease sizes of output files. You can use `--skip-subset-fonts` option to disable fonts subsetting when encoutering compatibility issues.
+By default, PDFMathTranslate uses fonts subsetting to decrease sizes of output files. You can use `--skip-subset-fonts` option to disable fonts subsetting when encountering compatibility issues.
 
 ```bash
 pdf2zh example.pdf --skip-subset-fonts
@@ -403,7 +403,7 @@ PDFMathTranslate can run as MCP server. To use this, you need to run `uv pip ins
 }
 ```
 
-[filesystem](https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem) is a reuqired mcp server to find pdf file, and `translate_pdf` is our mcp server.
+[filesystem](https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem) is a required mcp server to find pdf file, and `translate_pdf` is our mcp server.
 
 To test if the mcp server works, you can open claude desktop and tell
 
