@@ -371,11 +371,21 @@ def translate_file(
             ignore_cache=ignore_cache,
             vfont=vfont,
         )
-        kernel.translate(
+        results = kernel.translate(
             request,
             callback=progress_bar,
             cancellation_event=cancellation_event_map[session_id],
         )
+        if results:
+            logger.info(
+                "Token usage: total_tokens=%s, prompt_tokens=%s, "
+                "completion_tokens=%s, source_chars=%s, translated_chars=%s",
+                sum(r.total_tokens or 0 for r in results),
+                sum(r.prompt_tokens or 0 for r in results),
+                sum(r.completion_tokens or 0 for r in results),
+                sum(r.source_chars or 0 for r in results),
+                sum(r.translated_chars or 0 for r in results),
+            )
     except CancelledError:
         del cancellation_event_map[session_id]
         raise gr.Error("Translation cancelled")
@@ -484,6 +494,18 @@ def babeldoc_translate_file(**kwargs):
                         logger.info(f"  Time Cost: {result.total_seconds:.2f}s")
                         logger.info(f"  Mono PDF: {result.mono_pdf_path or 'None'}")
                         logger.info(f"  Dual PDF: {result.dual_pdf_path or 'None'}")
+                        from pdf2zh.usage import get_token_count
+
+                        logger.info(
+                            "  Total Tokens: %s",
+                            get_token_count(result, "total_valid_text_token_count")
+                            or get_token_count(translator, "token_count"),
+                        )
+                        logger.info(
+                            "  Total Characters: %s",
+                            get_token_count(result, "total_valid_character_count")
+                            or translator.get_usage_stats().source_chars,
+                        )
                         file_mono = result.mono_pdf_path
                         file_dual = result.dual_pdf_path
                         break
