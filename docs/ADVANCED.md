@@ -6,6 +6,7 @@
 
 - [Full / partial translation](#partial)
 - [Ultrafast mode](#ultrafast)
+- [Experimental RetainPDF backend](retainpdf.md)
 - [Specify source and target languages](#language)
 - [Translate with different services](#services)
 - [Translate wih exceptions](#exceptions)

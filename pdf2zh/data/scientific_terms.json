@@ -1,0 +1,1625 @@
+{
+  "version": "1.0.0",
+  "source_language": "en",
+  "target_language": "zh-Hans",
+  "license": "AGPL-3.0",
+  "translation_provenance": "Project-authored preferred renderings; reference URLs identify concept lookup resources, not certified Chinese translations. No third-party dictionary data copied.",
+  "entries": [
+    {
+      "source": "DNA repair",
+      "target": "DNA修复",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "DNA nanoflower",
+      "target": "DNA纳米花",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "circular DNA",
+      "target": "环状DNA",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "double-stranded DNA",
+      "target": "双链DNA",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "single-stranded DNA",
+      "target": "单链DNA",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "rolling circle amplification",
+      "target": "滚环扩增",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "polymerase chain reaction",
+      "target": "聚合酶链式反应",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "quantitative PCR",
+      "target": "定量PCR",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "reverse transcription",
+      "target": "逆转录",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "messenger RNA",
+      "target": "信使RNA",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "non-coding RNA",
+      "target": "非编码RNA",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "RNA interference",
+      "target": "RNA干扰",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "ribosomal RNA",
+      "target": "核糖体RNA",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "transfer RNA",
+      "target": "转运RNA",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "amino acid",
+      "target": "氨基酸",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "amino acid sequence",
+      "target": "氨基酸序列",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "protein folding",
+      "target": "蛋白质折叠",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "protein degradation",
+      "target": "蛋白质降解",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "protein expression",
+      "target": "蛋白质表达",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "protein-protein interaction",
+      "target": "蛋白质相互作用",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "binding affinity",
+      "target": "结合亲和力",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "binding site",
+      "target": "结合位点",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "active site",
+      "target": "活性位点",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "receptor binding",
+      "target": "受体结合",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "monoclonal antibody",
+      "target": "单克隆抗体",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "polyclonal antibody",
+      "target": "多克隆抗体",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "antigen-antibody interaction",
+      "target": "抗原抗体相互作用",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "enzyme-linked immunosorbent assay",
+      "target": "酶联免疫吸附测定",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "carcinoembryonic antigen",
+      "target": "癌胚抗原",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "alkaline phosphatase",
+      "target": "碱性磷酸酶",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "cell proliferation",
+      "target": "细胞增殖",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "cell differentiation",
+      "target": "细胞分化",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "cell migration",
+      "target": "细胞迁移",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "cell invasion",
+      "target": "细胞侵袭",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "cell cycle",
+      "target": "细胞周期",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "cell apoptosis",
+      "target": "细胞凋亡",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "programmed cell death",
+      "target": "程序性细胞死亡",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "cellular senescence",
+      "target": "细胞衰老",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "oxidative stress",
+      "target": "氧化应激",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "immune response",
+      "target": "免疫应答",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "inflammatory response",
+      "target": "炎症反应",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "tumor microenvironment",
+      "target": "肿瘤微环境",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "immune checkpoint",
+      "target": "免疫检查点",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "signal transduction",
+      "target": "信号转导",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "signaling pathway",
+      "target": "信号通路",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "gene expression",
+      "target": "基因表达",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "gene editing",
+      "target": "基因编辑",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "gene silencing",
+      "target": "基因沉默",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "gene knockout",
+      "target": "基因敲除",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "loss of function",
+      "target": "功能缺失",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "gain of function",
+      "target": "功能获得",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "structure-activity relationship",
+      "target": "构效关系",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "virtual screening",
+      "target": "虚拟筛选",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "high-throughput screening",
+      "target": "高通量筛选",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "molecular docking",
+      "target": "分子对接",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "molecular dynamics",
+      "target": "分子动力学",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "pharmacokinetics",
+      "target": "药代动力学",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "pharmacodynamics",
+      "target": "药效学",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "bioavailability",
+      "target": "生物利用度",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "blood-brain barrier",
+      "target": "血脑屏障",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "drug resistance",
+      "target": "耐药性",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "dose-response curve",
+      "target": "剂量反应曲线",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "half-life",
+      "target": "半衰期",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "adverse event",
+      "target": "不良事件",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "negative control",
+      "target": "阴性对照",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "positive control",
+      "target": "阳性对照",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "false positive",
+      "target": "假阳性",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "false negative",
+      "target": "假阴性",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "biological replicate",
+      "target": "生物学重复",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "technical replicate",
+      "target": "技术重复",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "clinical trial",
+      "target": "临床试验",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "randomized controlled trial",
+      "target": "随机对照试验",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "confidence interval",
+      "target": "置信区间",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "standard deviation",
+      "target": "标准差",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "standard error",
+      "target": "标准误",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "statistical significance",
+      "target": "统计显著性",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "limit of detection",
+      "target": "检出限",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "limit of quantification",
+      "target": "定量限",
+      "domain": "biomedical",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://meshb.nlm.nih.gov/"
+    },
+    {
+      "source": "carbon dots",
+      "target": "碳点",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "carbon quantum dots",
+      "target": "碳量子点",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "graphene quantum dots",
+      "target": "石墨烯量子点",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "carbon nanodots",
+      "target": "碳纳米点",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "nanoparticle",
+      "target": "纳米颗粒",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "nanoparticles",
+      "target": "纳米颗粒",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "nanostructure",
+      "target": "纳米结构",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "nanostructures",
+      "target": "纳米结构",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "nanocomposite",
+      "target": "纳米复合材料",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "nanozyme",
+      "target": "纳米酶",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "photocatalytic nanozyme",
+      "target": "光催化纳米酶",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "photocatalytic activity",
+      "target": "光催化活性",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "photocatalytic oxidation",
+      "target": "光催化氧化",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "photocatalytic performance",
+      "target": "光催化性能",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "photocatalytic mechanism",
+      "target": "光催化机制",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "colorimetric sensor",
+      "target": "比色传感器",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "colorimetric assay",
+      "target": "比色测定",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "fluorescence lifetime",
+      "target": "荧光寿命",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "fluorescence intensity",
+      "target": "荧光强度",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "fluorescence quenching",
+      "target": "荧光猝灭",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "photoluminescence",
+      "target": "光致发光",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "excitation wavelength",
+      "target": "激发波长",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "emission wavelength",
+      "target": "发射波长",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "absorption spectrum",
+      "target": "吸收光谱",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "emission spectrum",
+      "target": "发射光谱",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "singlet oxygen",
+      "target": "单线态氧",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "superoxide anion",
+      "target": "超氧阴离子",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "hydroxyl radical",
+      "target": "羟基自由基",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "hydrogen peroxide",
+      "target": "过氧化氢",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "charge transfer",
+      "target": "电荷转移",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "intramolecular charge transfer",
+      "target": "分子内电荷转移",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "energy transfer",
+      "target": "能量转移",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "electron transfer",
+      "target": "电子转移",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "excited state",
+      "target": "激发态",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "ground state",
+      "target": "基态",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "singlet state",
+      "target": "单重态",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "triplet state",
+      "target": "三重态",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "intersystem crossing",
+      "target": "系间窜越",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "nonradiative transition",
+      "target": "非辐射跃迁",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "non-radiative transition",
+      "target": "非辐射跃迁",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "hydrogen bond",
+      "target": "氢键",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "hydrogen bonding",
+      "target": "氢键作用",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "van der Waals interaction",
+      "target": "范德华相互作用",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "hydrophobic interaction",
+      "target": "疏水相互作用",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "self-assembly",
+      "target": "自组装",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "surface modification",
+      "target": "表面修饰",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "surface functionalization",
+      "target": "表面功能化",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "hydrothermal synthesis",
+      "target": "水热合成",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "solvothermal synthesis",
+      "target": "溶剂热合成",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "particle size",
+      "target": "粒径",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "zeta potential",
+      "target": "Zeta电位",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "specific surface area",
+      "target": "比表面积",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "pore size distribution",
+      "target": "孔径分布",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "scanning electron microscopy",
+      "target": "扫描电子显微镜法",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "transmission electron microscopy",
+      "target": "透射电子显微镜法",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "X-ray photoelectron spectroscopy",
+      "target": "X射线光电子能谱法",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "X-ray diffraction",
+      "target": "X射线衍射",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "Fourier transform infrared spectroscopy",
+      "target": "傅里叶变换红外光谱法",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "nuclear magnetic resonance",
+      "target": "核磁共振",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "electron paramagnetic resonance",
+      "target": "电子顺磁共振",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "mass spectrometry",
+      "target": "质谱法",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "liquid chromatography",
+      "target": "液相色谱法",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "high-performance liquid chromatography",
+      "target": "高效液相色谱法",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "density functional theory",
+      "target": "密度泛函理论",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "dihedral angle",
+      "target": "二面角",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "transition state",
+      "target": "过渡态",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "activation energy",
+      "target": "活化能",
+      "domain": "chemistry",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://goldbook.iupac.org/"
+    },
+    {
+      "source": "machine learning",
+      "target": "机器学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "deep learning",
+      "target": "深度学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "artificial intelligence",
+      "target": "人工智能",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "neural network",
+      "target": "神经网络",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "neural networks",
+      "target": "神经网络",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "convolutional neural network",
+      "target": "卷积神经网络",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "convolutional neural networks",
+      "target": "卷积神经网络",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "recurrent neural network",
+      "target": "循环神经网络",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "graph neural network",
+      "target": "图神经网络",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "graph neural networks",
+      "target": "图神经网络",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "large language model",
+      "target": "大语言模型",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "large language models",
+      "target": "大语言模型",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "natural language processing",
+      "target": "自然语言处理",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "computer vision",
+      "target": "计算机视觉",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "reinforcement learning",
+      "target": "强化学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "supervised learning",
+      "target": "监督学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "unsupervised learning",
+      "target": "无监督学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "self-supervised learning",
+      "target": "自监督学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "semi-supervised learning",
+      "target": "半监督学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "transfer learning",
+      "target": "迁移学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "active learning",
+      "target": "主动学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "contrastive learning",
+      "target": "对比学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "representation learning",
+      "target": "表征学习",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "molecular representation",
+      "target": "分子表征",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "feature extraction",
+      "target": "特征提取",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "feature engineering",
+      "target": "特征工程",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "dimensionality reduction",
+      "target": "降维",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "principal component analysis",
+      "target": "主成分分析",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "training set",
+      "target": "训练集",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "validation set",
+      "target": "验证集",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "test set",
+      "target": "测试集",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "data augmentation",
+      "target": "数据增强",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "cross-validation",
+      "target": "交叉验证",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "loss function",
+      "target": "损失函数",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "objective function",
+      "target": "目标函数",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "cross entropy",
+      "target": "交叉熵",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "gradient descent",
+      "target": "梯度下降",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "stochastic gradient descent",
+      "target": "随机梯度下降",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "learning rate",
+      "target": "学习率",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "batch size",
+      "target": "批大小",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "hyperparameter",
+      "target": "超参数",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "hyperparameters",
+      "target": "超参数",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "fine-tuning",
+      "target": "微调",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "instruction tuning",
+      "target": "指令微调",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "random forest",
+      "target": "随机森林",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "support vector machine",
+      "target": "支持向量机",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "gradient boosting",
+      "target": "梯度提升",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "Bayesian optimization",
+      "target": "贝叶斯优化",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "uncertainty quantification",
+      "target": "不确定性量化",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "precision-recall curve",
+      "target": "精确率召回率曲线",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "receiver operating characteristic",
+      "target": "受试者工作特征",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "area under the curve",
+      "target": "曲线下面积",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "retrieval-augmented generation",
+      "target": "检索增强生成",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "chain of thought",
+      "target": "思维链",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "mixture of experts",
+      "target": "混合专家模型",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "positional encoding",
+      "target": "位置编码",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    },
+    {
+      "source": "self-attention",
+      "target": "自注意力",
+      "domain": "ai",
+      "status": "curated",
+      "origin": "project-curated",
+      "reference": "https://scikit-learn.org/stable/glossary.html"
+    }
+  ]
+}

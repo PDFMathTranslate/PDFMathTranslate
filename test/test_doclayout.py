@@ -28,6 +28,63 @@ class TestOnnxModel(unittest.TestCase):
         # Test that stride is correctly set from model metadata
         self.assertEqual(self.model.stride, 32)
 
+    def test_auto_does_not_select_coreml_that_fails_on_real_pages(self):
+        with (
+            patch.dict(OnnxModel.__init__.__globals__, {"_preferred_backend": None}),
+            patch("onnx.load") as load,
+            patch("onnxruntime.InferenceSession") as session,
+            patch(
+                "onnxruntime.get_available_providers",
+                return_value=["CoreMLExecutionProvider", "CPUExecutionProvider"],
+            ),
+            patch("os.path.exists", return_value=False),
+        ):
+            load.return_value.metadata_props = [
+                MagicMock(key="stride", value="32"),
+                MagicMock(key="names", value="['text']"),
+            ]
+            OnnxModel(self.model_path)
+            self.assertEqual(
+                session.call_args.kwargs["providers"], ["CPUExecutionProvider"]
+            )
+
+    def test_auto_keeps_cuda_provider_and_cpu_fallback(self):
+        with (
+            patch.dict(OnnxModel.__init__.__globals__, {"_preferred_backend": None}),
+            patch("onnx.load") as load,
+            patch("onnxruntime.InferenceSession") as session,
+            patch(
+                "onnxruntime.get_available_providers",
+                return_value=["CUDAExecutionProvider", "CPUExecutionProvider"],
+            ),
+            patch("os.path.exists", return_value=False),
+        ):
+            load.return_value.metadata_props = [
+                MagicMock(key="stride", value="32"),
+                MagicMock(key="names", value="['text']"),
+            ]
+            OnnxModel(self.model_path)
+            self.assertEqual(
+                session.call_args.kwargs["providers"],
+                ["CUDAExecutionProvider", "CPUExecutionProvider"],
+            )
+
+    def test_explicit_cpu_backend_is_honored(self):
+        with (
+            patch.dict(OnnxModel.__init__.__globals__, {"_preferred_backend": "cpu"}),
+            patch("onnx.load") as load,
+            patch("onnxruntime.InferenceSession") as session,
+            patch("os.path.exists", return_value=False),
+        ):
+            load.return_value.metadata_props = [
+                MagicMock(key="stride", value="32"),
+                MagicMock(key="names", value="['text']"),
+            ]
+            OnnxModel(self.model_path)
+            self.assertEqual(
+                session.call_args.kwargs["providers"], ["CPUExecutionProvider"]
+            )
+
     def test_resize_and_pad_image(self):
         # Create a dummy image (100x200)
         image = np.ones((100, 200, 3), dtype=np.uint8)

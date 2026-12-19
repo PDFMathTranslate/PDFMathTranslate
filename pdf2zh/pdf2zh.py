@@ -93,6 +93,14 @@ def create_parser() -> argparse.ArgumentParser:
         help="Output directory for files.",
     )
     parse_params.add_argument(
+        "--glossary", help="Local English → Simplified Chinese glossary (JSON/CSV/TSV)."
+    )
+    parse_params.add_argument(
+        "--term-domains",
+        default="biomedical,chemistry,ai",
+        help="Glossary domains, comma separated; empty disables additional built-in terms.",
+    )
+    parse_params.add_argument(
         "--thread",
         "-t",
         type=int,
@@ -358,6 +366,8 @@ def main(args: Optional[List[str]] = None) -> int:
     print(parsed_args)
 
     if parsed_args.babeldoc:
+        if parsed_args.glossary:
+            create_parser().error("--glossary 的 BabelDOC 接入请使用图形界面")
         return yadt_main(parsed_args)
 
     # Unified kernel routing — both fast and precise modes go through the registry
@@ -397,6 +407,16 @@ def main(args: Optional[List[str]] = None) -> int:
         debug=parsed_args.debug,
         ultrafast=parsed_args.ultrafast,
     )
+    if parsed_args.mode != "fast" and parsed_args.glossary:
+        create_parser().error(
+            "--glossary 当前适用于 fast；图形界面也支持 RetainPDF / BabelDOC"
+        )
+    if parsed_args.mode == "fast":
+        from pdf2zh.term_library import resolve_library
+
+        request.term_library = resolve_library(
+            [d for d in parsed_args.term_domains.split(",") if d], parsed_args.glossary
+        )
     kernel.translate(request)
     return 0
 
@@ -406,7 +426,12 @@ def yadt_main(parsed_args) -> int:
     from babeldoc.high_level import init as yadt_init
     from babeldoc.main import create_progress_handler
     from babeldoc.translation_config import TranslationConfig as YadtConfig
+    from pdf2zh.babeldoc_rotation import babeldoc_rotation_work
     from pdf2zh.high_level import download_remote_fonts
+    from pdf2zh.local_backends import (
+        babeldoc_layout_compatibility,
+        babeldoc_no_watermark_options,
+    )
 
     if parsed_args.dir:
         untranlate_file = find_all_files_in_directory(parsed_args.files[0])
@@ -509,22 +534,8 @@ def yadt_main(parsed_args) -> int:
         if is_convertible(file):
             _converted_pdf = convert_to_pdf(file)
             file = _converted_pdf
-        yadt_config = YadtConfig(
-            input_file=file,
-            font=font_path,
-            pages=",".join((str(x) for x in getattr(parsed_args, "raw_pages", []))),
-            output_dir=outputdir,
-            doc_layout_model=None,
-            translator=translator,
-            debug=parsed_args.debug,
-            lang_in=lang_in,
-            lang_out=lang_out,
-            no_dual=False,
-            no_mono=False,
-            qps=parsed_args.thread,
-        )
 
-        async def yadt_translate_coro(yadt_config):
+        async def yadt_translate_coro(yadt_config, source):
             progress_context, progress_handler = create_progress_handler(yadt_config)
             # 开始翻译
             with progress_context:
@@ -535,13 +546,31 @@ def yadt_main(parsed_args) -> int:
                     if event["type"] == "finish":
                         result = event["translate_result"]
                         logger.info("Translation Result:")
-                        logger.info(f"  Original PDF: {result.original_pdf_path}")
+                        logger.info(f"  Original PDF: {source}")
                         logger.info(f"  Time Cost: {result.total_seconds:.2f}s")
                         logger.info(f"  Mono PDF: {result.mono_pdf_path or 'None'}")
                         logger.info(f"  Dual PDF: {result.dual_pdf_path or 'None'}")
                         break
 
-        asyncio.run(yadt_translate_coro(yadt_config))
+        with babeldoc_rotation_work(file, parsed_args.pages) as rotation:
+            work_source = rotation.input_file if rotation else file
+            yadt_config = YadtConfig(
+                input_file=work_source,
+                font=font_path,
+                pages=getattr(parsed_args, "raw_pages", None),
+                output_dir=outputdir,
+                doc_layout_model=None,
+                translator=translator,
+                debug=parsed_args.debug,
+                lang_in=lang_in,
+                lang_out=lang_out,
+                no_dual=False,
+                no_mono=False,
+                qps=parsed_args.thread,
+                **babeldoc_no_watermark_options(),
+            )
+            with babeldoc_layout_compatibility(work_source, rotation=rotation):
+                asyncio.run(yadt_translate_coro(yadt_config, file))
         if _converted_pdf:
             try:
                 os.unlink(_converted_pdf)
