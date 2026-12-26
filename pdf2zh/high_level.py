@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 from pdf2zh.pdfinterp import PDFPageInterpreterEx
 
 from pdf2zh.config import ConfigManager
+from pdf2zh.usage import TranslationStats
 
 NOTO_NAME = "noto"
 
@@ -98,6 +99,7 @@ def translate_patch(
     ultrafast: bool = False,
     perf=None,
     text_items=None,
+    usage_stats: Optional[TranslationStats] = None,
     **kwarg: Any,
 ) -> None:
     if ultrafast and not thread:
@@ -277,6 +279,12 @@ def translate_patch(
             assert not device.translation_futures
 
     device.close()
+    translator = getattr(device, "translator", None)
+    if translator is not None and hasattr(translator, "get_usage_stats"):
+        stats = translator.get_usage_stats()
+        logger.info("Translation usage: %s", stats.summary())
+        if usage_stats is not None:
+            usage_stats.merge(stats)
     return obj_patch
 
 
@@ -389,6 +397,7 @@ def translate_stream(
     ignore_cache: bool = False,
     ultrafast: bool = False,
     perf=None,
+    usage_stats: Optional[TranslationStats] = None,
     **kwarg: Any,
 ):
     if ultrafast and not thread:
@@ -572,8 +581,15 @@ def translate(
     skip_subset_fonts: bool = False,
     ignore_cache: bool = False,
     ultrafast: bool = False,
+    usage_stats=None,
     **kwarg: Any,
 ):
+    """Translate files.
+
+    ``usage_stats`` may be a :class:`~pdf2zh.usage.TranslationStats` to
+    receive the aggregate token/character statistics for all files, or a
+    list to receive one ``TranslationStats`` per input file (in order).
+    """
     if not files:
         raise PDFValueError("No files to process.")
 
@@ -586,6 +602,7 @@ def translate(
         raise PDFValueError("Some files do not exist.")
 
     result_files = []
+    _usage_collector = usage_stats
 
     for file in files:
         perf = None
@@ -650,10 +667,16 @@ def translate(
         except Exception:
             logger.warning(f"Failed to clean temp file {file_path}", exc_info=True)
 
+        file_stats = TranslationStats()
+        usage_stats = file_stats
         s_mono, s_dual = translate_stream(
             s_raw,
             **locals(),
         )
+        if isinstance(_usage_collector, list):
+            _usage_collector.append(file_stats)
+        elif isinstance(_usage_collector, TranslationStats):
+            _usage_collector.merge(file_stats)
         file_mono = Path(output) / f"{filename}-mono.pdf"
         file_dual = Path(output) / f"{filename}-dual.pdf"
         doc_mono = open(file_mono, "wb")
@@ -667,6 +690,8 @@ def translate(
             perf.report()
         result_files.append((str(file_mono), str(file_dual)))
 
+    if isinstance(_usage_collector, TranslationStats):
+        logger.info("Total translation usage: %s", _usage_collector.summary())
     return result_files
 
 

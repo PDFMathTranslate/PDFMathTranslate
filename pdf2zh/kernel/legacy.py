@@ -72,12 +72,21 @@ class LegacyKernel:
 
             kwargs["prompt"] = Template(request.prompt)
 
+        from pdf2zh.usage import TranslationStats
+
+        per_file_stats: list[TranslationStats] = []
+        kwargs["usage_stats"] = per_file_stats
+
         result_files = translate(**kwargs)
 
         results = []
-        for mono_path, dual_path in result_files:
+        for index, (mono_path, dual_path) in enumerate(result_files):
+            stats = (
+                per_file_stats[index] if index < len(per_file_stats) else None
+            )
             results.append(
-                TranslateResult(
+                TranslateResult.from_stats(
+                    stats,
                     mono_pdf=Path(mono_path),
                     dual_pdf=Path(dual_path),
                 )
