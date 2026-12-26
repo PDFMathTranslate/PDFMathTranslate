@@ -2,6 +2,10 @@ import abc
 import logging
 import os
 
+# Keep local document layout inference local. ORT 1.30's macOS 1DS uploader
+# also raced native teardown in the batch smoke test; opt out before import.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+
 import cv2
 import numpy as np
 import ast
@@ -10,6 +14,8 @@ from babeldoc.assets.assets import get_doclayout_onnx_model_path
 try:
     import onnx
     import onnxruntime
+
+    onnxruntime.disable_telemetry_events()
 except ImportError as e:
     if "DLL load failed" in str(e):
         raise OSError(
@@ -106,7 +112,15 @@ class OnnxModel(DocLayoutModel):
         if _preferred_backend and _preferred_backend in _BACKEND_PROVIDERS:
             providers = _BACKEND_PROVIDERS[_preferred_backend]
         else:
-            providers = onnxruntime.get_available_providers()
+            # CoreML can create a session but fail on a real page with
+            # "Error in building plan". ORT's node fallback does not recover
+            # that failure. Keep automatic layout inference on supported EPs.
+            available = onnxruntime.get_available_providers()
+            providers = (
+                ["CPUExecutionProvider"]
+                if "CoreMLExecutionProvider" in available
+                else available or ["CPUExecutionProvider"]
+            )
 
         # Providers like CoreML generate compiled nodes that cannot be
         # serialized, so only cache the optimized graph for CPU-only.
