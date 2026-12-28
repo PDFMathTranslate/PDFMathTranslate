@@ -586,6 +586,7 @@ def translate(
         raise PDFValueError("Some files do not exist.")
 
     result_files = []
+    used_names = set()
 
     for file in files:
         perf = None
@@ -654,6 +655,13 @@ def translate(
             s_raw,
             **locals(),
         )
+        base_name = filename
+        suffix = 2
+        while filename.casefold() in used_names:
+            filename = f"{base_name}-{suffix}"
+            suffix += 1
+        used_names.add(filename.casefold())
+
         file_mono = Path(output) / f"{filename}-mono.pdf"
         file_dual = Path(output) / f"{filename}-dual.pdf"
         doc_mono = open(file_mono, "wb")
