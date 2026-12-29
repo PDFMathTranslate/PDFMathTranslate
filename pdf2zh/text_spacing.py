@@ -15,8 +15,10 @@ def _script(char: str) -> str:
                 "CJK ",
                 "HIRAGANA ",
                 "KATAKANA ",
+                "KATAKANA-HIRAGANA ",
                 "HANGUL ",
                 "HALFWIDTH KATAKANA ",
+                "HALFWIDTH KATAKANA-HIRAGANA ",
                 "HALFWIDTH HANGUL ",
             )
         ):
