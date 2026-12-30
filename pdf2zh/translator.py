@@ -755,7 +755,7 @@ class TencentTranslator(BaseTranslator):
         self, lang_in, lang_out, model, envs=None, ignore_cache=False, **kwargs
     ):
         self.set_envs(envs)
-        super().__init__(lang_in, lang_out, model)
+        super().__init__(lang_in, lang_out, model, ignore_cache)
         try:
             cred = credential.DefaultCredentialProvider().get_credential()
         except EnvironmentError:
