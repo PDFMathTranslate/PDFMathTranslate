@@ -72,6 +72,9 @@ class LegacyKernel:
 
             kwargs["prompt"] = Template(request.prompt)
 
+        if request.term_library is not None:
+            kwargs["term_library"] = request.term_library
+
         result_files = translate(**kwargs)
 
         results = []

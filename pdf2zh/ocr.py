@@ -10,6 +10,11 @@ from pymupdf import Archive, Document, Rect, TEXTFLAGS_DICT, TEXT_PRESERVE_IMAGE
 from tenacity import retry, wait_fixed
 
 
+def _rect_area(rect):
+    """Return a non-negative rectangle area across supported PyMuPDF versions."""
+    return max(0, rect.width) * max(0, rect.height)
+
+
 def ocr_paragraphs(page, detection):
     """Group OCR words by layout region, then join lines in reading order."""
     regions = [
@@ -34,7 +39,7 @@ def ocr_paragraphs(page, detection):
         if any(center in box and name in protected for box, name, _ in regions):
             continue
         matches = [
-            ((Rect(rect) & box).get_area(), confidence, i)
+            (_rect_area(Rect(rect) & box), confidence, i)
             for i, (box, _, confidence) in enumerate(regions)
         ]
         overlap, _, region = max(matches, default=(0, 0, -1))
@@ -136,7 +141,7 @@ def translate_ocr_page(
                 continue
             centered = any(
                 detection.names[int(box.cls)] == "title"
-                and (Rect(*box.xyxy) & bounds).get_area() > bounds.get_area() / 2
+                and _rect_area(Rect(*box.xyxy) & bounds) > _rect_area(bounds) / 2
                 for box in detection.boxes
             )
             align = "center" if centered else "justify"

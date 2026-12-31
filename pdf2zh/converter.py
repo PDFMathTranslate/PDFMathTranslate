@@ -14,7 +14,7 @@ from pdfminer.pdffont import PDFCIDFont, PDFUnicodeNotDefined
 from pdfminer.pdfinterp import PDFGraphicState, PDFResourceManager
 from pdfminer.utils import apply_matrix_pt, mult_matrix
 from pymupdf import Font
-from tenacity import retry, wait_fixed
+from tenacity import retry, wait_fixed, stop_after_attempt, retry_if_not_exception_type
 
 from pdf2zh.text_spacing import add_cjk_latin_spacing
 from pdf2zh.translator import (
@@ -147,6 +147,7 @@ class TranslateConverter(PDFConverterEx):
         envs: Dict = None,
         prompt: Template = None,
         ignore_cache: bool = False,
+        term_library=None,
     ) -> None:
         super().__init__(rsrcmgr)
         self.vfont = vfont
@@ -169,6 +170,11 @@ class TranslateConverter(PDFConverterEx):
                            OpenAITranslator, ZhipuTranslator, ModelScopeTranslator, SiliconTranslator, GeminiTranslator, AzureTranslator, TencentTranslator, DifyTranslator, AnythingLLMTranslator, ArgosTranslator, GrokTranslator, GroqTranslator, DeepseekTranslator, MiniMaxTranslator, OpenAIlikedTranslator, QwenMtTranslator, X302AITranslator]:
             if service_name == translator.name:
                 self.translator = translator(lang_in, lang_out, service_model, envs=envs, prompt=prompt, ignore_cache=ignore_cache)
+        if self.translator:
+            self.translator.add_cache_impact_parameters("local_translation_prompt", prompt.template if prompt else "")
+            if term_library is not None:
+                from pdf2zh.term_library import configure_translator
+                configure_translator(self.translator,term_library,lang_in,lang_out)
         if not self.translator:
             raise ValueError("Unsupported translation service")
 
@@ -220,7 +226,7 @@ class TranslateConverter(PDFConverterEx):
             else:
                 if (
                     char
-                    and char != " "                                     # 非空格
+                    and not char.isspace()                              # Unicode 空格也属于正文
                     and (
                         unicodedata.category(char[0])
                         in ["Lm", "Mn", "Sk", "Sm", "Zl", "Zp", "Zs"]   # 文字修饰符、数学符号、分隔符号
@@ -303,7 +309,8 @@ class TranslateConverter(PDFConverterEx):
                     ) and child.get_text() != " ":                          # 3. 当前字符不是空格
                         pstk[-1].y -= child.size - pstk[-1].size            # 修正段落初始纵坐标，假设两个不同大小字符的上边界对齐
                         pstk[-1].size = child.size
-                    sstk[-1] += child.get_text()
+                    text = child.get_text()
+                    sstk[-1] += " " if text.isspace() else text
                 else:                                                       # 公式入栈
                     if (                                                    # 根据公式左侧的文字修正公式的纵向偏移
                         not vstk                                            # 1. 当前字符是公式的第一个字符
@@ -351,7 +358,8 @@ class TranslateConverter(PDFConverterEx):
         # B. 段落翻译
         log.debug("\n==========[SSTACK]==========\n")
 
-        @retry(wait=wait_fixed(1))
+        @retry(wait=wait_fixed(1), stop=stop_after_attempt(3),
+               retry=retry_if_not_exception_type(ValueError), reraise=True)
         def worker(s: str):  # 多线程翻译
             if not s.strip() or re.match(r"^\{v\d+\}$", s):  # 空白和公式不翻译
                 return s

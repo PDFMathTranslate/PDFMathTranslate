@@ -196,10 +196,8 @@ class TestOllamaTranslator(unittest.TestCase):
             mock_client.chat.assert_called_once_with(
                 model="test:3b",
                 messages=translator.prompt(text, prompt_template=None),
-                options={
-                    "temperature": translator.options["temperature"],
-                    "num_predict": translator.options["num_predict"],
-                },
+                options=translator.options,
+                keep_alive=translator.keep_alive,
             )
             self.assertEqual("天空呈现蓝色是因为...", translated_result)
 
@@ -207,6 +205,42 @@ class TestOllamaTranslator(unittest.TestCase):
             mock_client.chat.side_effect = OllamaResponseError("an error status")
             with self.assertRaises(OllamaResponseError):
                 mock_client.chat()
+
+    def test_hy_alias_uses_academic_prompt_and_respects_custom_prompt(self):
+        from string import Template
+
+        translator = OllamaTranslator("en", "zh", "pdfmathtranslate-hymt2-fast:latest")
+        content = translator.prompt("Synthetic lethality may occur at 10 μM. {v0}")[0][
+            "content"
+        ]
+        self.assertIn("简体中文", content)
+        self.assertIn("synthetic lethality→合成致死", content)
+        self.assertIn("10 μM. {v0}", content)
+        self.assertNotIn(
+            "合成致死", translator.prompt("We maintain viability.")[0]["content"]
+        )
+        self.assertEqual(
+            translator.prompt("source", Template("Custom: $text"))[0]["content"],
+            "Custom: source",
+        )
+
+    def test_strict_truncated_or_empty_output_is_not_cached(self):
+        translator = OllamaTranslator("en", "zh", "kaelri/hy-mt2:1.8b")
+        translator.strict_output = True
+        with (
+            mock.patch.object(translator, "client") as client,
+            mock.patch.object(translator.cache, "set") as save,
+        ):
+            response = client.chat.return_value
+            response.done_reason = "length"
+            response.message.content = "部分译文"
+            with self.assertRaisesRegex(ValueError, "长度上限"):
+                translator.translate("Truncated source", ignore_cache=True)
+            response.done_reason = "stop"
+            response.message.content = " "
+            with self.assertRaisesRegex(ValueError, "未返回译文"):
+                translator.translate("Empty source", ignore_cache=True)
+            save.assert_not_called()
 
     def test_remove_cot_content(self):
         fake_cot_resp_text = dedent("""\
@@ -245,6 +279,55 @@ class TestOllamaTranslator(unittest.TestCase):
             excepted_not_retain_cot_content, only_removed_cot_content.strip()
         )
 
+    def test_keep_alive_env_override(self):
+        """测试 OLLAMA_KEEP_ALIVE 环境变量或 envs 配置支持即时释放内存"""
+        ConfigManager.clear()
+        t1 = OllamaTranslator("en", "zh", "test:3b", envs={"OLLAMA_KEEP_ALIVE": "0"})
+        self.assertEqual(t1.keep_alive, 0)
+
+        ConfigManager.clear()
+        t2 = OllamaTranslator("en", "zh", "test:3b", envs={"OLLAMA_KEEP_ALIVE": "30s"})
+        self.assertEqual(t2.keep_alive, "30s")
+
+        ConfigManager.clear()
+        t3 = OllamaTranslator("en", "zh", "test:3b")
+        self.assertEqual(t3.keep_alive, "5m")
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRetainStreaming(unittest.TestCase):
+    def test_cancelled_stream_closes_and_never_caches_partial_text(self):
+        from threading import Event
+        from types import SimpleNamespace
+        from concurrent.futures import CancelledError
+
+        event = Event()
+        closed = []
+        translator = OllamaTranslator("en", "zh", "kaelri/hy-mt2:1.8b")
+        translator.strict_output = True
+        translator.cancellation_event = event
+
+        def stream():
+            try:
+                yield SimpleNamespace(
+                    message=SimpleNamespace(content="第一部分"), done=False
+                )
+                event.set()
+                yield SimpleNamespace(
+                    message=SimpleNamespace(content="不应保存"), done=False
+                )
+            finally:
+                closed.append(True)
+
+        with (
+            mock.patch.object(translator, "client") as client,
+            mock.patch.object(translator.cache, "set") as save,
+        ):
+            client.chat.return_value = stream()
+            with self.assertRaises(CancelledError):
+                translator.translate("Source", ignore_cache=True)
+            save.assert_not_called()
+        self.assertEqual(closed, [True])
