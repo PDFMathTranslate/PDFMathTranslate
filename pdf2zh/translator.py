@@ -24,6 +24,7 @@ from tencentcloud.tmt.v20180321.tmt_client import TmtClient
 
 from pdf2zh.cache import TranslationCache
 from pdf2zh.config import ConfigManager
+from pdf2zh.usage import TokenCounter, TranslationStats, extract_usage_counts
 
 
 from tenacity import retry, retry_if_exception_type
@@ -60,6 +61,47 @@ class BaseTranslator:
                 "model": model,
             },
         )
+        # Token/character statistics for this translator instance.
+        # token_count & friends mirror BabelDOC's counters (.value).
+        self.usage_stats = TranslationStats()
+        self.token_count = TokenCounter()
+        self.prompt_token_count = TokenCounter()
+        self.completion_token_count = TokenCounter()
+        self.cache_hit_prompt_token_count = TokenCounter()
+
+    def _record_token_usage(
+        self,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int | None = None,
+        cache_hit_prompt_tokens: int = 0,
+    ) -> None:
+        if total_tokens is None:
+            total_tokens = int(prompt_tokens or 0) + int(completion_tokens or 0)
+        self.usage_stats.add_tokens(
+            prompt_tokens, completion_tokens, total_tokens, cache_hit_prompt_tokens
+        )
+        self.prompt_token_count.inc(int(prompt_tokens or 0))
+        self.completion_token_count.inc(int(completion_tokens or 0))
+        self.token_count.inc(int(total_tokens or 0))
+        self.cache_hit_prompt_token_count.inc(int(cache_hit_prompt_tokens or 0))
+
+    def _record_response_usage(self, response) -> None:
+        """Record token usage reported by an API response, if any."""
+        counts = extract_usage_counts(response)
+        if counts is not None:
+            self._record_token_usage(**counts)
+
+    def get_usage_stats(self) -> TranslationStats:
+        """Snapshot of token/character statistics accumulated so far."""
+        return self.usage_stats.snapshot()
+
+    def reset_usage_stats(self) -> None:
+        self.usage_stats.reset()
+        self.token_count.reset()
+        self.prompt_token_count.reset()
+        self.completion_token_count.reset()
+        self.cache_hit_prompt_token_count.reset()
 
     def set_envs(self, envs):
         # Detach from self.__class__.envs
@@ -97,9 +139,11 @@ class BaseTranslator:
         if not (self.ignore_cache or ignore_cache or self.no_cache):
             cache = self.cache.get(text)
             if cache is not None:
+                self.usage_stats.record_cache_hit(text, cache)
                 return cache
 
         translation = self.do_translate(text)
+        self.usage_stats.add_translation(text, translation)
         if not self.no_cache:
             self.cache.set(text, translation)
         return translation
@@ -324,6 +368,7 @@ class OllamaTranslator(BaseTranslator):
             messages=self.prompt(text, self.prompt_template),
             options=self.options,
         )
+        self._record_response_usage(response)
         content = self._remove_cot_content(response.message.content or "")
         return content.strip()
 
@@ -376,6 +421,7 @@ class XinferenceTranslator(BaseTranslator):
                     generate_config=self.options,
                     messages=xf_prompt,
                 )
+                self._record_response_usage(response)
 
                 response = response["choices"][0]["message"]["content"].replace(
                     "<end_of_turn>", ""
@@ -460,24 +506,45 @@ class OpenAITranslator(BaseTranslator):
             f"(Attempt {retry_state.attempt_number}/100)"
         ),
     )
-    def do_translate(self, text) -> str:
-        response = self.client.chat.completions.create(
-            model=self.model,
+    def _create_completion(self, messages):
+        """Create a chat completion, recording reported token usage."""
+        kwargs = {
+            "model": self.model,
             **self.options,
-            messages=self.prompt(text, self.prompttext),
-            stream=self.stream,
-        )
+            "messages": messages,
+            "stream": self.stream,
+        }
+        if self.stream:
+            # Ask streaming responses to report usage in the final chunk.
+            kwargs["stream_options"] = {"include_usage": True}
+            try:
+                response = self.client.chat.completions.create(**kwargs)
+            except openai.BadRequestError:
+                # Some OpenAI-compatible endpoints reject stream_options.
+                kwargs.pop("stream_options", None)
+                response = self.client.chat.completions.create(**kwargs)
+        else:
+            response = self.client.chat.completions.create(**kwargs)
         if self.stream:
             collected = []
+            usage_counts = None
             for chunk in response:
+                counts = extract_usage_counts(chunk)
+                if counts is not None:
+                    usage_counts = counts
                 if chunk.choices and chunk.choices[0].delta.content:
                     collected.append(chunk.choices[0].delta.content)
-            content = "".join(collected).strip()
-        else:
-            if not response.choices:
-                if hasattr(response, "error"):
-                    raise ValueError("Error response from Service", response.error)
-            content = response.choices[0].message.content.strip()
+            if usage_counts is not None:
+                self._record_token_usage(**usage_counts)
+            return "".join(collected).strip()
+        self._record_response_usage(response)
+        if not response.choices:
+            if hasattr(response, "error"):
+                raise ValueError("Error response from Service", response.error)
+        return response.choices[0].message.content.strip()
+
+    def do_translate(self, text) -> str:
+        content = self._create_completion(self.prompt(text, self.prompttext))
         content = self.think_filter_regex.sub("", content).strip()
         return content
 
@@ -537,6 +604,7 @@ class AzureOpenAITranslator(BaseTranslator):
             **self.options,
             messages=self.prompt(text, self.prompttext),
         )
+        self._record_response_usage(response)
         return response.choices[0].message.content.strip()
 
 
@@ -619,6 +687,7 @@ class ZhipuTranslator(OpenAITranslator):
             ):
                 return "IRREPARABLE TRANSLATION ERROR"
             raise e
+        self._record_response_usage(response)
         return response.choices[0].message.content.strip()
 
 
@@ -927,6 +996,7 @@ class ArgosTranslator(BaseTranslator):
         ]
         translation = from_lang.get_translation(to_lang)
         translatedText = translation.translate(text)
+        self.usage_stats.add_translation(text, translatedText)
         return translatedText
 
 
@@ -1092,23 +1162,7 @@ class OpenAIlikedTranslator(OpenAITranslator):
 
     def do_translate(self, text) -> str:
         """Override to support configurable streaming."""
-        response = self.client.chat.completions.create(
-            model=self.model,
-            **self.options,
-            messages=self.prompt(text, self.prompttext),
-            stream=self.stream,
-        )
-        if self.stream:
-            collected = []
-            for chunk in response:
-                if chunk.choices and chunk.choices[0].delta.content:
-                    collected.append(chunk.choices[0].delta.content)
-            content = "".join(collected).strip()
-        else:
-            if not response.choices:
-                if hasattr(response, "error"):
-                    raise ValueError("Error response from Service", response.error)
-            content = response.choices[0].message.content.strip()
+        content = self._create_completion(self.prompt(text, self.prompttext))
         content = self.think_filter_regex.sub("", content).strip()
         return content
 
@@ -1186,4 +1240,5 @@ class QwenMtTranslator(OpenAITranslator):
             messages=[{"role": "user", "content": text}],
             extra_body={"translation_options": translation_options},
         )
+        self._record_response_usage(response)
         return response.choices[0].message.content.strip()
