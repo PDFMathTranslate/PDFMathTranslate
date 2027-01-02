@@ -512,7 +512,7 @@ def yadt_main(parsed_args) -> int:
         yadt_config = YadtConfig(
             input_file=file,
             font=font_path,
-            pages=",".join((str(x) for x in getattr(parsed_args, "raw_pages", []))),
+            pages=getattr(parsed_args, "raw_pages", None),
             output_dir=outputdir,
             doc_layout_model=None,
             translator=translator,
