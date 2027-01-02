@@ -154,6 +154,7 @@ class TranslateConverter(PDFConverterEx):
         self.thread = thread
         self.layout = layout
         self.noto_name = noto_name
+        self.tiro_name = "tiro"
         self.noto = noto
         self.perf = None
         self.translation_pool = None
@@ -445,8 +446,8 @@ class TranslateConverter(PDFConverterEx):
                     ch = new[ptr]
                     fcur_ = None
                     try:
-                        if fcur_ is None and self.fontmap["tiro"].to_unichr(ord(ch)) == ch:
-                            fcur_ = "tiro"  # 默认拉丁字体
+                        if fcur_ is None and self.fontmap[self.tiro_name].to_unichr(ord(ch)) == ch:
+                            fcur_ = self.tiro_name  # 默认拉丁字体
                     except Exception:
                         pass
                     if fcur_ is None:

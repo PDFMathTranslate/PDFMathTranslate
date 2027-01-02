@@ -98,6 +98,7 @@ def translate_patch(
     ultrafast: bool = False,
     perf=None,
     text_items=None,
+    tiro_name: str = "tiro",
     **kwarg: Any,
 ) -> None:
     if ultrafast and not thread:
@@ -121,6 +122,7 @@ def translate_patch(
     )
 
     assert device is not None
+    device.tiro_name = tiro_name
     device.perf = perf
     device.translator.no_cache = ultrafast and ignore_cache
     obj_patch = {}
@@ -407,12 +409,8 @@ def translate_stream(
         )
         text_items = extract_layout(stream, pages)
         perf.step("layout_extract")
-    font_list = [("tiro", None)]
-
     font_path = download_remote_fonts(lang_out.lower())
-    noto_name = NOTO_NAME
-    noto = Font(noto_name, font_path)
-    font_list.append((noto_name, font_path))
+    noto = Font(NOTO_NAME, font_path)
     if perf:
         perf.step("font_setup")
 
@@ -429,15 +427,37 @@ def translate_stream(
     page_count = doc_zh.page_count
     if perf:
         perf.step("document_open")
-    # font_list = [("GoNotoKurrent-Regular.ttf", font_path), ("tiro", None)]
+    # A page or its Form XObjects may already bind these names to other fonts.
+    used_names = {
+        font[4]
+        for pageno in range(page_count)
+        for font in doc_zh.get_page_fonts(pageno)
+    }
+
+    def available_name(base):
+        name = base
+        while name in used_names:
+            name += "_"
+        return name
+
+    # PyMuPDF recognizes both aliases for the built-in Times-Roman font.
+    tiro_name = "tiro" if "tiro" not in used_names else "Times-Roman"
+    tiro_buffer = None
+    if tiro_name in used_names:
+        tiro_name = available_name("tiro")
+        tiro_buffer = Font("tiro").buffer
+    noto_name = available_name(NOTO_NAME)
+    noto_buffer = noto.buffer if not font_path else None
     font_id = {}
     for pageno, page in enumerate(doc_zh):
         if ultrafast and (
             (pages and pageno not in pages) or not text_items.get(pageno)
         ):
             continue
-        for font in font_list:
-            font_id[font[0]] = page.insert_font(font[0], font[1])
+        font_id[tiro_name] = page.insert_font(tiro_name, fontbuffer=tiro_buffer)
+        font_id[noto_name] = page.insert_font(
+            noto_name, font_path, fontbuffer=noto_buffer
+        )
     xreflen = doc_zh.xref_length()
     for xref in range(1, xreflen):
         for label in ["Resources/", ""]:  # 可能是基于 xobj 的 res
@@ -451,14 +471,14 @@ def translate_stream(
                     target_key_prefix = ""
 
                 if font_res[0] == "dict":
-                    for font in font_list:
-                        target_key = f"{target_key_prefix}{font[0]}"
+                    for font in font_id:
+                        target_key = f"{target_key_prefix}{font}"
                         font_exist = doc_zh.xref_get_key(xref, target_key)
                         if font_exist[0] == "null":
                             doc_zh.xref_set_key(
                                 xref,
                                 target_key,
-                                f"{font_id[font[0]]} 0 R",
+                                f"{font_id[font]} 0 R",
                             )
             except Exception:
                 pass
